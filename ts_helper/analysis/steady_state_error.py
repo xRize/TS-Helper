@@ -1,0 +1,123 @@
+"""Analiză eroare staționară la regim permanent."""
+
+import sympy as sp
+from ts_helper.models.system import System, s
+from ts_helper.analysis.base import AnalysisResult, Step
+
+
+def analyze_steady_state_error(system: System) -> AnalysisResult:
+    """Analiză completă a erorii staționare."""
+    result = AnalysisResult(
+        title=f"Eroarea Staționară — {system.name}",
+        theory_intro=(
+            "Eroarea staționară măsoară diferența dintre referință și ieșire la regim permanent. "
+            "Se calculează folosind Teorema Valorii Finale: "
+            "$e_{st} = \\lim_{s \\to 0} \\frac{s \\cdot R(s)}{1 + H_{des}(s)}$. "
+            "Tipul sistemului (numărul de integratori) determină capacitatea de urmărire."
+        ),
+    )
+
+    H_expr = system.tf_expr
+
+    # Pas 1: Identificarea tipului sistemului
+    sys_type = system.system_type
+    result.steps.append(Step(
+        description="Identificarea tipului sistemului",
+        formulas=[f"H(s) = {sp.latex(H_expr)}"],
+        interpretation=(
+            f"Sistemul are **{sys_type} integrator(i)** (pol(i) în $s=0$) → "
+            f"**Sistem de tip {sys_type}**."
+        ),
+    ))
+
+    # Pas 2: Constantele de eroare
+    kp = sp.limit(H_expr, s, 0)
+    kv = sp.limit(s * H_expr, s, 0)
+    ka = sp.limit(s**2 * H_expr, s, 0)
+
+    result.steps.append(Step(
+        description="Calculul constantelor de eroare",
+        formulas=[
+            f"k_p = \\lim_{{s \\to 0}} H(s) = {sp.latex(kp)}",
+            f"k_v = \\lim_{{s \\to 0}} s \\cdot H(s) = {sp.latex(kv)}",
+            f"k_a = \\lim_{{s \\to 0}} s^2 \\cdot H(s) = {sp.latex(ka)}",
+        ],
+    ))
+
+    # Pas 3: Eroarea la treaptă
+    if kp == sp.oo:
+        e_step = sp.S.Zero
+        e_step_latex = "0"
+    else:
+        e_step = 1 / (1 + kp)
+        e_step_latex = sp.latex(sp.simplify(e_step))
+
+    result.steps.append(Step(
+        description="Eroarea staționară la treaptă unitară ($R(s) = 1/s$)",
+        formulas=[
+            f"e_{{st,treapta}} = \\frac{{1}}{{1 + k_p}} = \\frac{{1}}{{1 + {sp.latex(kp)}}} = {e_step_latex}",
+        ],
+        interpretation=(
+            f"Eroarea la treaptă: $e_{{st}} = {e_step_latex}$."
+            + (" Sistemul urmărește perfect treapta." if e_step == 0 else "")
+        ),
+    ))
+
+    # Pas 4: Eroarea la rampă
+    if kv == sp.oo:
+        e_ramp = sp.S.Zero
+        e_ramp_latex = "0"
+    elif kv == 0:
+        e_ramp = sp.oo
+        e_ramp_latex = "\\infty"
+    else:
+        e_ramp = 1 / kv
+        e_ramp_latex = sp.latex(sp.simplify(e_ramp))
+
+    result.steps.append(Step(
+        description="Eroarea staționară la rampă unitară ($R(s) = 1/s^2$)",
+        formulas=[
+            f"e_{{st,rampa}} = \\frac{{1}}{{k_v}} = \\frac{{1}}{{{sp.latex(kv)}}} = {e_ramp_latex}",
+        ],
+        interpretation=f"Eroarea la rampă: $e_{{st}} = {e_ramp_latex}$.",
+    ))
+
+    # Pas 5: Eroarea la parabolă
+    if ka == sp.oo:
+        e_parab = sp.S.Zero
+        e_parab_latex = "0"
+    elif ka == 0:
+        e_parab = sp.oo
+        e_parab_latex = "\\infty"
+    else:
+        e_parab = 1 / ka
+        e_parab_latex = sp.latex(sp.simplify(e_parab))
+
+    result.steps.append(Step(
+        description="Eroarea staționară la parabolă ($R(s) = 1/s^3$)",
+        formulas=[
+            f"e_{{st,parabola}} = \\frac{{1}}{{k_a}} = \\frac{{1}}{{{sp.latex(ka)}}} = {e_parab_latex}",
+        ],
+    ))
+
+    # Tabel rezumat
+    result.steps.append(Step(
+        description="Rezumat erori staționare",
+        formulas=[],
+        interpretation=(
+            f"| Intrare | Eroare |\n"
+            f"|---------|--------|\n"
+            f"| Treaptă | ${e_step_latex}$ |\n"
+            f"| Rampă | ${e_ramp_latex}$ |\n"
+            f"| Parabolă | ${e_parab_latex}$ |"
+        ),
+    ))
+
+    result.conclusion = (
+        f"Sistem de **tip {sys_type}**: "
+        f"eroare la treaptă = ${e_step_latex}$, "
+        f"eroare la rampă = ${e_ramp_latex}$, "
+        f"eroare la parabolă = ${e_parab_latex}$."
+    )
+
+    return result
