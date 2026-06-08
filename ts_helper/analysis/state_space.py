@@ -32,7 +32,7 @@ def observability_matrix(A: sp.Matrix, C: sp.Matrix) -> sp.Matrix:
 def analyze_state_space(system: System) -> AnalysisResult:
     """Analiză completă în spațiul stărilor."""
     result = AnalysisResult(
-        title=f"Analiza în Spațiul Stărilor — {system.name}",
+        title=fr"Analiza în Spațiul Stărilor — {system.name}",
         theory_intro=(
             "Analiza în spațiul stărilor verifică proprietățile structurale ale sistemului: "
             "controlabilitatea (posibilitatea de a duce sistemul în orice stare prin intrare), "
@@ -47,10 +47,10 @@ def analyze_state_space(system: System) -> AnalysisResult:
         result.steps.append(Step(
             description="Matricele spațiului stărilor (date)",
             formulas=[
-                f"A = {sp.latex(A)}",
-                f"B = {sp.latex(B)}",
-                f"C = {sp.latex(C)}",
-                f"D = {sp.latex(D)}",
+                fr"A = {sp.latex(A)}",
+                fr"B = {sp.latex(B)}",
+                fr"C = {sp.latex(C)}",
+                fr"D = {sp.latex(D)}",
             ],
         ))
     else:
@@ -58,10 +58,10 @@ def analyze_state_space(system: System) -> AnalysisResult:
         result.steps.append(Step(
             description="Matricele spațiului stărilor (Forma Canonică de Control)",
             formulas=[
-                f"A = {sp.latex(A)}",
-                f"B = {sp.latex(B)}",
-                f"C = {sp.latex(C)}",
-                f"D = {sp.latex(D)}",
+                fr"A = {sp.latex(A)}",
+                fr"B = {sp.latex(B)}",
+                fr"C = {sp.latex(C)}",
+                fr"D = {sp.latex(D)}",
             ],
             interpretation="Matricele au fost obținute prin conversia TF → FCC.",
         ))
@@ -73,17 +73,17 @@ def analyze_state_space(system: System) -> AnalysisResult:
     rank_Qc = Qc.rank()
     det_Qc = Qc.det() if Qc.shape[0] == Qc.shape[1] else None
 
-    ctrl_formulas = [f"Q_c = [B \\quad AB \\quad \\dots \\quad A^{{{n-1}}}B] = {sp.latex(Qc)}"]
+    ctrl_formulas = [fr"Q_c = [B \quad AB \quad \dots \quad A^{{{n-1}}}B] = {sp.latex(Qc)}"]
     if det_Qc is not None:
-        ctrl_formulas.append(f"\\det(Q_c) = {sp.latex(sp.simplify(det_Qc))}")
-    ctrl_formulas.append(f"\\text{{rang}}(Q_c) = {rank_Qc}")
+        ctrl_formulas.append(fr"\det(Q_c) = {sp.latex(sp.simplify(det_Qc))}")
+    ctrl_formulas.append(fr"\text{{rang}}(Q_c) = {rank_Qc}")
 
     is_controllable = rank_Qc == n
     result.steps.append(Step(
         description="Verificarea controlabilității",
         formulas=ctrl_formulas,
         interpretation=(
-            f"rang($Q_c$) = {rank_Qc} {'=' if is_controllable else '≠'} {n} (ordinul sistemului). "
+            f"rang($$Q_c$$) = {rank_Qc} {'=' if is_controllable else '≠'} {n} (ordinul sistemului). "
             f"Sistemul {'**este controlabil**' if is_controllable else '**nu este controlabil**'}."
         ),
     ))
@@ -93,17 +93,17 @@ def analyze_state_space(system: System) -> AnalysisResult:
     rank_Qo = Qo.rank()
     det_Qo = Qo.det() if Qo.shape[0] == Qo.shape[1] else None
 
-    obs_formulas = [f"Q_o = \\begin{{bmatrix}} C \\\\ CA \\\\ \\vdots \\\\ CA^{{{n-1}}} \\end{{bmatrix}} = {sp.latex(Qo)}"]
+    obs_formulas = [fr"Q_o = \begin{{bmatrix}} C \\ CA \\ \vdots \\ CA^{{{n-1}}} \end{{bmatrix}} = {sp.latex(Qo)}"]
     if det_Qo is not None:
-        obs_formulas.append(f"\\det(Q_o) = {sp.latex(sp.simplify(det_Qo))}")
-    obs_formulas.append(f"\\text{{rang}}(Q_o) = {rank_Qo}")
+        obs_formulas.append(fr"\det(Q_o) = {sp.latex(sp.simplify(det_Qo))}")
+    obs_formulas.append(fr"\text{{rang}}(Q_o) = {rank_Qo}")
 
     is_observable = rank_Qo == n
     result.steps.append(Step(
         description="Verificarea observabilității",
         formulas=obs_formulas,
         interpretation=(
-            f"rang($Q_o$) = {rank_Qo} {'=' if is_observable else '≠'} {n} (ordinul sistemului). "
+            f"rang($$Q_o$$) = {rank_Qo} {'=' if is_observable else '≠'} {n} (ordinul sistemului). "
             f"Sistemul {'**este observabil**' if is_observable else '**nu este observabil**'}."
         ),
     ))
@@ -125,10 +125,10 @@ def analyze_state_space(system: System) -> AnalysisResult:
     result.steps.append(Step(
         description="Forma Canonică de Control (FCC)",
         formulas=[
-            f"A_{{FCC}} = {sp.latex(A_fcc)}",
-            f"B_{{FCC}} = {sp.latex(B_fcc)}",
-            f"C_{{FCC}} = {sp.latex(C_fcc)}",
-            f"D_{{FCC}} = {sp.latex(D_fcc)}",
+            fr"A_{{FCC}} = {sp.latex(A_fcc)}",
+            fr"B_{{FCC}} = {sp.latex(B_fcc)}",
+            fr"C_{{FCC}} = {sp.latex(C_fcc)}",
+            fr"D_{{FCC}} = {sp.latex(D_fcc)}",
         ],
     ))
 
@@ -136,18 +136,18 @@ def analyze_state_space(system: System) -> AnalysisResult:
     result.steps.append(Step(
         description="Forma Canonică de Observare (FCO)",
         formulas=[
-            f"A_{{FCO}} = A_{{FCC}}^T = {sp.latex(A_fco)}",
-            f"B_{{FCO}} = C_{{FCC}}^T = {sp.latex(B_fco)}",
-            f"C_{{FCO}} = B_{{FCC}}^T = {sp.latex(C_fco)}",
-            f"D_{{FCO}} = {sp.latex(D_fco)}",
+            fr"A_{{FCO}} = A_{{FCC}}^T = {sp.latex(A_fco)}",
+            fr"B_{{FCO}} = C_{{FCC}}^T = {sp.latex(B_fco)}",
+            fr"C_{{FCO}} = B_{{FCC}}^T = {sp.latex(C_fco)}",
+            fr"D_{{FCO}} = {sp.latex(D_fco)}",
         ],
     ))
 
     result.conclusion = (
-        f"Sistemul de ordin {n} este "
-        f"{'controlabil' if is_controllable else 'necontrolabil'} și "
-        f"{'observabil' if is_observable else 'neobservabil'}"
-        f"{' — realizare minimală' if is_minimal else ' — realizare neminimală'}."
+        fr"Sistemul de ordin {n} este "
+        fr"{'controlabil' if is_controllable else 'necontrolabil'} și "
+        fr"{'observabil' if is_observable else 'neobservabil'}"
+        fr"{' — realizare minimală' if is_minimal else ' — realizare neminimală'}."
     )
 
     return result

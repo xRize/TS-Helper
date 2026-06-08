@@ -12,7 +12,7 @@ def analyze_steady_state_error(system: System) -> AnalysisResult:
         theory_intro=(
             "Eroarea staționară măsoară diferența dintre referință și ieșire la regim permanent. "
             "Se calculează folosind Teorema Valorii Finale: "
-            "$e_{st} = \\lim_{s \\to 0} \\frac{s \\cdot R(s)}{1 + H_{des}(s)}$. "
+            r"$$e_{st} = \lim_{s \to 0} \frac{s \cdot R(s)}{1 + H_{des}(s)}$$. "
             "Tipul sistemului (numărul de integratori) determină capacitatea de urmărire."
         ),
     )
@@ -23,9 +23,9 @@ def analyze_steady_state_error(system: System) -> AnalysisResult:
     sys_type = system.system_type
     result.steps.append(Step(
         description="Identificarea tipului sistemului",
-        formulas=[f"H(s) = {sp.latex(H_expr)}"],
+        formulas=[fr"H(s) = {sp.latex(H_expr)}"],
         interpretation=(
-            f"Sistemul are **{sys_type} integrator(i)** (pol(i) în $s=0$) → "
+            f"Sistemul are **{sys_type} integrator(i)** (pol(i) în $$s=0$$) → "
             f"**Sistem de tip {sys_type}**."
         ),
     ))
@@ -38,9 +38,9 @@ def analyze_steady_state_error(system: System) -> AnalysisResult:
     result.steps.append(Step(
         description="Calculul constantelor de eroare",
         formulas=[
-            f"k_p = \\lim_{{s \\to 0}} H(s) = {sp.latex(kp)}",
-            f"k_v = \\lim_{{s \\to 0}} s \\cdot H(s) = {sp.latex(kv)}",
-            f"k_a = \\lim_{{s \\to 0}} s^2 \\cdot H(s) = {sp.latex(ka)}",
+            fr"k_p = \lim_{{s \to 0}} H(s) = {sp.latex(kp)}",
+            fr"k_v = \lim_{{s \to 0}} s \cdot H(s) = {sp.latex(kv)}",
+            fr"k_a = \lim_{{s \to 0}} s^2 \cdot H(s) = {sp.latex(ka)}",
         ],
     ))
 
@@ -53,12 +53,12 @@ def analyze_steady_state_error(system: System) -> AnalysisResult:
         e_step_latex = sp.latex(sp.simplify(e_step))
 
     result.steps.append(Step(
-        description="Eroarea staționară la treaptă unitară ($R(s) = 1/s$)",
+        description="Eroarea staționară la treaptă unitară ($$R(s) = 1/s$$)",
         formulas=[
-            f"e_{{st,treapta}} = \\frac{{1}}{{1 + k_p}} = \\frac{{1}}{{1 + {sp.latex(kp)}}} = {e_step_latex}",
+            fr"e_{{st,treapta}} = \frac{{1}}{{1 + k_p}} = \frac{{1}}{{1 + {sp.latex(kp)}}} = {e_step_latex}",
         ],
         interpretation=(
-            f"Eroarea la treaptă: $e_{{st}} = {e_step_latex}$."
+            fr"Eroarea la treaptă: $$e_{{st}} = {e_step_latex}$$."
             + (" Sistemul urmărește perfect treapta." if e_step == 0 else "")
         ),
     ))
@@ -75,11 +75,11 @@ def analyze_steady_state_error(system: System) -> AnalysisResult:
         e_ramp_latex = sp.latex(sp.simplify(e_ramp))
 
     result.steps.append(Step(
-        description="Eroarea staționară la rampă unitară ($R(s) = 1/s^2$)",
+        description="Eroarea staționară la rampă unitară ($$R(s) = 1/s^2$$)",
         formulas=[
-            f"e_{{st,rampa}} = \\frac{{1}}{{k_v}} = \\frac{{1}}{{{sp.latex(kv)}}} = {e_ramp_latex}",
+            fr"e_{{st,rampa}} = \frac{{1}}{{k_v}} = \frac{{1}}{{{sp.latex(kv)}}} = {e_ramp_latex}",
         ],
-        interpretation=f"Eroarea la rampă: $e_{{st}} = {e_ramp_latex}$.",
+        interpretation=fr"Eroarea la rampă: $$e_{{st}} = {e_ramp_latex}$$.",
     ))
 
     # Pas 5: Eroarea la parabolă
@@ -94,9 +94,9 @@ def analyze_steady_state_error(system: System) -> AnalysisResult:
         e_parab_latex = sp.latex(sp.simplify(e_parab))
 
     result.steps.append(Step(
-        description="Eroarea staționară la parabolă ($R(s) = 1/s^3$)",
+        description="Eroarea staționară la parabolă ($$R(s) = 1/s^3$$)",
         formulas=[
-            f"e_{{st,parabola}} = \\frac{{1}}{{k_a}} = \\frac{{1}}{{{sp.latex(ka)}}} = {e_parab_latex}",
+            fr"e_{{st,parabola}} = \frac{{1}}{{k_a}} = \frac{{1}}{{{sp.latex(ka)}}} = {e_parab_latex}",
         ],
     ))
 
@@ -105,19 +105,19 @@ def analyze_steady_state_error(system: System) -> AnalysisResult:
         description="Rezumat erori staționare",
         formulas=[],
         interpretation=(
-            f"| Intrare | Eroare |\n"
-            f"|---------|--------|\n"
-            f"| Treaptă | ${e_step_latex}$ |\n"
-            f"| Rampă | ${e_ramp_latex}$ |\n"
-            f"| Parabolă | ${e_parab_latex}$ |"
+            fr"| Intrare | Eroare |\n"
+            fr"|---------|--------|\n"
+            fr"| Treaptă | $${e_step_latex}$$ |\n"
+            fr"| Rampă | $${e_ramp_latex}$$ |\n"
+            fr"| Parabolă | $${e_parab_latex}$$ |"
         ),
     ))
 
     result.conclusion = (
-        f"Sistem de **tip {sys_type}**: "
-        f"eroare la treaptă = ${e_step_latex}$, "
-        f"eroare la rampă = ${e_ramp_latex}$, "
-        f"eroare la parabolă = ${e_parab_latex}$."
+        fr"Sistem de **tip {sys_type}**: "
+        fr"eroare la treaptă = $${e_step_latex}$$, "
+        fr"eroare la rampă = $${e_ramp_latex}$$, "
+        fr"eroare la parabolă = $${e_parab_latex}$$."
     )
 
     return result

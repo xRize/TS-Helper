@@ -8,12 +8,12 @@ from ts_helper.analysis.base import AnalysisResult, Step
 def analyze_root_locus(system: System) -> AnalysisResult:
     """Analiză completă a locului rădăcinilor."""
     result = AnalysisResult(
-        title=f"Locul Rădăcinilor — {system.name}",
+        title=fr"Locul Rădăcinilor — {system.name}",
         theory_intro=(
-            "Locul rădăcinilor (Root Locus) arată traiectoria polilor sistemului în buclă închisă "
-            "pe măsură ce câștigul $k$ variază de la $0$ la $\\infty$. Regulile de trasare: "
-            "ramurile pleacă din polii buclei deschise și ajung în zerouri (sau la infinit pe asimptote)."
-        ),
+        "Locul rădăcinilor (Root Locus) arată traiectoria polilor sistemului în buclă închisă "
+        r"pe măsură ce câștigul $$k$$ variază de la $$0$$ la $$\infty$$. Regulile de trasare: "
+        "ramurile pleacă din polii buclei deschise și ajung în zerouri (sau la infinit pe asimptote)."
+    ),
     )
 
     poles = system.poles
@@ -25,15 +25,15 @@ def analyze_root_locus(system: System) -> AnalysisResult:
     result.steps.append(Step(
         description="Polii și zerourile sistemului în buclă deschisă",
         formulas=[
-            f"\\text{{Poli }} (n={n}): " + ", ".join(f"p_{{{i+1}}} = {sp.latex(p)}" for i, p in enumerate(poles)),
-            f"\\text{{Zerouri }} (m={m}): " + (", ".join(f"z_{{{i+1}}} = {sp.latex(z)}" for i, z in enumerate(zeros)) if zeros else "\\text{nu are}"),
+            fr"\text{{Poli }} (n={n}): " + ", ".join(fr"p_{{{i+1}}} = {sp.latex(p)}" for i, p in enumerate(poles)),
+            fr"\text{{Zerouri }} (m={m}): " + (", ".join(fr"z_{{{i+1}}} = {sp.latex(z)}" for i, z in enumerate(zeros)) if zeros else r"\text{nu are}"),
         ],
     ))
 
     # Pas 2: Numărul de ramuri
     result.steps.append(Step(
         description="Numărul de ramuri",
-        formulas=[f"\\text{{Număr ramuri}} = n = {n}"],
+        formulas=[fr"\text{{Număr ramuri}} = n = {n}"],
         interpretation=f"{n} ramuri pleacă din poli; {m} ajung în zerouri, {n-m} merg la infinit.",
     ))
 
@@ -54,13 +54,13 @@ def analyze_root_locus(system: System) -> AnalysisResult:
         result.steps.append(Step(
             description="Asimptotele locului rădăcinilor",
             formulas=[
-                f"n - m = {diff}",
-                f"\\sigma_a = \\frac{{\\sum Re(p_i) - \\sum Re(z_i)}}{{n-m}} = "
-                f"\\frac{{{sp.latex(sum_poles)} - {sp.latex(sum_zeros)}}}{{{diff}}} = {sp.latex(sigma_a)}",
-                f"\\theta_k = \\frac{{(2k+1) \\cdot 180°}}{{{diff}}}: " +
-                ", ".join(f"{a}°" for a in angles),
-            ],
-            interpretation=f"Centrul asimptotelor: $\\sigma_a = {sp.latex(sigma_a)}$.",
+            fr"n - m = {diff}",
+            fr"\sigma_a = \frac{{\sum Re(p_i) - \sum Re(z_i)}}{{n-m}} = "
+            fr"\frac{{{sp.latex(sum_poles)} - {sp.latex(sum_zeros)}}}{{{diff}}} = {sp.latex(sigma_a)}",
+            fr"\theta_k = \frac{{(2k+1) \cdot 180°}}{{{diff}}}: " +
+            ", ".join(fr"{a}°" for a in angles),
+        ],
+        interpretation=fr"Centrul asimptotelor: $$\sigma_a = {sp.latex(sigma_a)}$$.",
         ))
 
     # Pas 4: Segmente pe axa reală
@@ -73,7 +73,7 @@ def analyze_root_locus(system: System) -> AnalysisResult:
         result.steps.append(Step(
             description="Segmente pe axa reală",
             formulas=[
-                f"\\text{{Singularități reale: }} {', '.join(sp.latex(x) for x in real_singularities)}",
+                fr"\text{{Singularități reale: }} {', '.join(sp.latex(x) for x in real_singularities)}",
             ],
             interpretation=(
                 "Un punct pe axa reală aparține LR dacă la dreapta sa se află "
@@ -97,28 +97,28 @@ def analyze_root_locus(system: System) -> AnalysisResult:
         result.steps.append(Step(
             description="Punctele de desprindere (breakaway/break-in)",
             formulas=[
-                f"\\frac{{d}}{{ds}}\\left(\\frac{{-N_d(s)}}{{N_n(s)}}\\right) = 0",
-                f"\\text{{Soluții: }} " + ", ".join(sp.latex(p) for p in breakaway_points),
+                r"\frac{d}{ds}\left(\frac{-P(s)}{Z(s)}\right) = 0",
+                fr"\text{{Soluții: }} " + ", ".join(sp.latex(p) for p in breakaway_points),
             ],
             interpretation=(
-                f"Puncte reale candidate: {', '.join(sp.latex(p) for p in bp_real) if bp_real else 'niciun punct real'}. "
-                "Se verifică dacă aparțin segmentelor LR de pe axa reală."
+                fr"Puncte reale candidate: {', '.join(sp.latex(p) for p in bp_real) if bp_real else 'niciun punct real'}. "
+                fr"Se verifică dacă aparțin segmentelor LR de pe axa reală."
             ),
         ))
 
     # Pas 6: Intersecția cu axa jω
     result.steps.append(Step(
-        description="Intersecția cu axa $j\\omega$",
+        description="Intersecția cu axa $$j\\omega$$",
         formulas=[],
         interpretation=(
             "Se determină prin criteriul Routh-Hurwitz aplicat polinomului caracteristic "
-            "al buclei închise, identificând valoarea lui $k$ pentru care un rând devine zero."
+            "al buclei închise, identificând valoarea lui $$k$$ pentru care un rând devine zero."
         ),
     ))
 
     result.conclusion = (
-        f"Locul rădăcinilor are {n} ramuri, pleacă din {n} poli și ajunge în "
-        f"{m} zerouri" + (f" + {n-m} asimptote" if n > m else "") + "."
+        fr"Locul rădăcinilor are {n} ramuri, pleacă din {n} poli și ajunge în "
+        fr"{m} zerouri" + (f" + {n-m} asimptote" if n > m else "") + "."
     )
     result.plots.append("rlocus")
     return result

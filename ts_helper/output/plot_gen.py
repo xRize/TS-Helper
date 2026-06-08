@@ -16,6 +16,128 @@ def _get_numeric_tf(system):
     return num, den
 
 
+def get_step_response_data(system):
+    """Returnează datele pentru răspunsul la treaptă."""
+    from scipy import signal
+    num, den = _get_numeric_tf(system)
+    sys_tf = signal.TransferFunction(num, den)
+    t, y = signal.step(sys_tf)
+    return {"t": t.tolist(), "y": y.tolist()}
+
+def get_impulse_response_data(system):
+    """Returnează datele pentru răspunsul la impuls."""
+    from scipy import signal
+    num, den = _get_numeric_tf(system)
+    sys_tf = signal.TransferFunction(num, den)
+    t, y = signal.impulse(sys_tf)
+    return {"t": t.tolist(), "y": y.tolist()}
+
+def get_bode_data(system):
+    """Returnează datele pentru diagrama Bode."""
+    from scipy import signal
+    num, den = _get_numeric_tf(system)
+    sys_tf = signal.TransferFunction(num, den)
+    w, mag, phase = signal.bode(sys_tf)
+    return {"w": w.tolist(), "mag": mag.tolist(), "phase": phase.tolist()}
+
+def get_nyquist_data(system):
+    """Returnează datele pentru diagrama Nyquist."""
+    from scipy import signal
+    num, den = _get_numeric_tf(system)
+    sys_tf = signal.TransferFunction(num, den)
+    w = np.logspace(-3, 3, 1000)
+    w, H_jw = signal.freqresp(sys_tf, w)
+    return {
+        "real": H_jw.real.tolist(),
+        "imag": H_jw.imag.tolist()
+    }
+
+def get_rlocus_data(system):
+    """Returnează datele pentru locul rădăcinilor."""
+    from scipy import signal
+    num, den = _get_numeric_tf(system)
+    gains = np.logspace(-2, 4, 500)
+    branches = [] # list of branches, each is a list of complex points
+    
+    # Pre-calculating roots for each gain
+    for k in gains:
+        # Asigurăm că lungimea este egală cu gradul numitorului pentru a avea același număr de rădăcini
+        target_len = len(den)
+        num_padded = np.array(num + [0] * (target_len - len(num)))
+        cl_den = np.polyadd(den, k * num_padded)
+        roots = np.roots(cl_den)
+        
+        # Dacă np.roots a returnat mai puține rădăcini (din cauza preciziei numerice la coeficientul dominant),
+        # pad-uim cu inf sau NaN pentru a menține dimensiunea constantă
+        if len(roots) < target_len - 1:
+            roots = np.pad(roots, (0, (target_len - 1) - len(roots)), constant_values=np.nan)
+            
+        branches.append(roots.tolist())
+    
+    # Transpose to get branches (each branch is the trajectory of one pole)
+    branches_arr = np.array(branches)
+    branches = branches_arr.T.tolist()
+    
+    poles = np.roots(den).tolist()
+    zeros = (np.roots(num) if len(num) > 1 else []).tolist()
+    
+    return {
+        "branches_real": [[p.real for p in b] for b in branches],
+        "branches_imag": [[p.imag for p in b] for b in branches],
+        "poles_real": [p.real for p in poles],
+        "poles_imag": [p.imag for p in poles],
+        "zeros_real": [z.real for z in zeros],
+        "zeros_imag": [z.imag for z in zeros],
+    }
+
+def get_pzmap_data(system):
+    """Returnează datele pentru harta poli-zerouri."""
+    import sympy as sp
+    poles = [complex(sp.N(p)) for p in system.poles]
+    zeros = [complex(sp.N(z)) for z in system.zeros]
+    return {
+        "poles_real": [p.real for p in poles],
+        "poles_imag": [p.imag for p in poles],
+        "zeros_real": [z.real for z in zeros],
+        "zeros_imag": [z.imag for z in zeros],
+    }
+
+def generate_all_plots_data(system) -> dict:
+    """Generează toate datele pentru grafice pentru un sistem."""
+    data = {}
+    
+    try:
+        data['step'] = get_step_response_data(system)
+    except Exception as e:
+        print(f"DEBUG: Error generating step data for {system.name}: {e}")
+
+    try:
+        data['impulse'] = get_impulse_response_data(system)
+    except Exception as e:
+        print(f"DEBUG: Error generating impulse data for {system.name}: {e}")
+
+    try:
+        data['bode'] = get_bode_data(system)
+    except Exception as e:
+        print(f"DEBUG: Error generating bode data for {system.name}: {e}")
+
+    try:
+        data['nyquist'] = get_nyquist_data(system)
+    except Exception as e:
+        print(f"DEBUG: Error generating nyquist data for {system.name}: {e}")
+
+    try:
+        data['rlocus'] = get_rlocus_data(system)
+    except Exception as e:
+        print(f"DEBUG: Error generating rlocus data for {system.name}: {e}")
+
+    try:
+        data['pzmap'] = get_pzmap_data(system)
+    except Exception as e:
+        print(f"DEBUG: Error generating pzmap data for {system.name}: {e}")
+
+    return data
+
 def plot_step_response(system, output_dir: Path) -> str:
     """Generează graficul răspunsului la treaptă."""
     from scipy import signal

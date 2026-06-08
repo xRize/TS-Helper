@@ -10,10 +10,10 @@ def analyze_performance(system: System) -> AnalysisResult:
     result = AnalysisResult(
         title=f"Performanțe Temporale — {system.name}",
         theory_intro=(
-            "Performanțele temporale caracterizează comportarea sistemului la intrare treaptă: "
-            "suprareglajul ($\\sigma$), timpul de vârf ($t_{max}$), timpul de stabilizare ($t_s$), "
-            "timpul de creștere ($t_r$). Pentru sisteme de ordin II standard, aceste mărimi "
-            "depind de factorul de amortizare $\\zeta$ și pulsația naturală $\\omega_n$."
+            r"Performanțele temporale caracterizează comportarea sistemului la intrare treaptă: "
+            r"suprareglajul ($$\sigma$$), timpul de vârf ($$t_{max}$$), timpul de stabilizare ($$t_s$$), "
+            r"timpul de creștere ($$t_r$$). Pentru sisteme de ordin II standard, aceste mărimi "
+            r"depind de factorul de amortizare $$\zeta$$ și pulsația naturală $$\omega_n$$."
         ),
     )
 
@@ -22,8 +22,8 @@ def analyze_performance(system: System) -> AnalysisResult:
 
     result.steps.append(Step(
         description="Funcția de transfer",
-        formulas=[f"H(s) = {sp.latex(H_expr)}"],
-        interpretation=f"Sistem de ordin {order}.",
+        formulas=[fr"H(s) = {sp.latex(H_expr)}"],
+        interpretation=fr"Sistem de ordin {order}.",
     ))
 
     if order == 1:
@@ -48,9 +48,9 @@ def _analyze_first_order(system: System, result: AnalysisResult) -> AnalysisResu
     result.steps.append(Step(
         description="Identificarea parametrilor de ordin I",
         formulas=[
-            f"H(s) = \\frac{{k}}{{\\tau s + 1}}",
-            f"\\tau = {sp.latex(tau)} \\text{{ s}}",
-            f"k = {sp.latex(k)}",
+            fr"H(s) = \frac{{k}}{{\tau s + 1}}",
+            fr"\tau = {sp.latex(tau)} \text{{ s}}",
+            fr"k = {sp.latex(k)}",
         ],
     ))
 
@@ -60,20 +60,20 @@ def _analyze_first_order(system: System, result: AnalysisResult) -> AnalysisResu
     result.steps.append(Step(
         description="Performanțe temporale",
         formulas=[
-            f"\\text{{Câștig static: }} k = {sp.latex(k)}",
-            f"\\text{{Constanta de timp: }} \\tau = {sp.latex(tau)} \\text{{ s}}",
-            f"\\text{{Timp de răspuns (2%): }} t_r = 4\\tau = {sp.latex(t_r)} \\text{{ s}}",
-            f"\\text{{Panta la origine: }} k/\\tau = {sp.latex(slope)}",
+            fr"\text{{Static gain: }} k = {sp.latex(k)}",
+            fr"\text{{Time constant: }} \tau = {sp.latex(tau)} \text{{ s}}",
+            fr"\text{{Rise time (2%): }} t_r = 4\tau = {sp.latex(t_r)} \text{{ s}}",
+            fr"\text{{Slope at origin: }} k/\tau = {sp.latex(slope)}",
         ],
         interpretation=(
-            f"Sistemul atinge 63% din valoarea finală la $t = \\tau = {sp.latex(tau)}$ s "
-            f"și se stabilizează (±2%) la $t_r = {sp.latex(t_r)}$ s."
+            fr"Sistemul atinge 63% din valoarea finală la $$t = \tau = {sp.latex(tau)}$$ s "
+            fr"și se stabilizează (±2%) la $$t_r = {sp.latex(t_r)}$$ s."
         ),
     ))
 
     result.conclusion = (
-        f"Sistem de ordin I: $k = {sp.latex(k)}$, $\\tau = {sp.latex(tau)}$ s, "
-        f"$t_r = {sp.latex(t_r)}$ s. Fără suprareglaj."
+        fr"Sistem de ordin I: $$k = {sp.latex(k)}$$, $$\tau = {sp.latex(tau)}$$ s, "
+        fr"$$t_r = {sp.latex(t_r)}$$ s. Fără suprareglaj."
     )
     return result
 
@@ -96,11 +96,11 @@ def _analyze_second_order(system: System, result: AnalysisResult) -> AnalysisRes
     k_static = (coeffs_num[-1] / a2) / wn_sq if wn_sq != 0 else sp.S.Zero
 
     result.steps.append(Step(
-        description="Comparare cu forma standard $s^2 + 2\\zeta\\omega_n s + \\omega_n^2$",
+        description=r"Comparare cu forma standard $$s^2 + 2\zeta\omega_n s + \omega_n^2$$",
         formulas=[
-            f"\\omega_n^2 = {sp.latex(wn_sq)} \\Rightarrow \\omega_n = {sp.latex(sp.simplify(wn))} \\text{{ rad/s}}",
-            f"2\\zeta\\omega_n = {sp.latex(a1/a2)} \\Rightarrow \\zeta = {sp.latex(sp.simplify(zeta))}",
-            f"k = {sp.latex(sp.simplify(k_static))}",
+            fr"\omega_n^2 = {sp.latex(wn_sq)} \Rightarrow \omega_n = {sp.latex(sp.simplify(wn))} \text{{ rad/s}}",
+            fr"2\zeta\omega_n = {sp.latex(a1/a2)} \Rightarrow \zeta = {sp.latex(sp.simplify(zeta))}",
+            fr"k = {sp.latex(sp.simplify(k_static))}",
         ],
     ))
 
@@ -119,7 +119,7 @@ def _analyze_second_order(system: System, result: AnalysisResult) -> AnalysisRes
 
     result.steps.append(Step(
         description="Clasificarea regimului",
-        formulas=[f"\\zeta = {sp.latex(sp.simplify(zeta))}"],
+        formulas=[fr"\zeta = {sp.latex(sp.simplify(zeta))}"],
         interpretation=f"Regim: **{regime}**.",
     ))
 
@@ -135,10 +135,10 @@ def _analyze_second_order(system: System, result: AnalysisResult) -> AnalysisRes
         t_rise = sp.pi / wd  # aproximare simplificată
 
         perf_formulas = [
-            f"\\omega_d = \\omega_n\\sqrt{{1-\\zeta^2}} = {sp.latex(sp.simplify(wd))} \\text{{ rad/s}}",
-            f"\\sigma = e^{{-\\pi\\zeta/\\sqrt{{1-\\zeta^2}}}} = {sp.latex(sp.simplify(sigma))} = {sp.latex(sp.N(sigma, 4) * 100)}\\%",
-            f"t_{{max}} = \\frac{{\\pi}}{{\\omega_d}} = {sp.latex(sp.simplify(t_peak))} \\text{{ s}}",
-            f"t_s \\approx \\frac{{4}}{{\\zeta\\omega_n}} = {sp.latex(sp.simplify(t_settle))} \\text{{ s}}",
+            fr"\omega_d = \omega_n\sqrt{{1-\zeta^2}} = {sp.latex(sp.simplify(wd))} \text{{ rad/s}}",
+            fr"\sigma = e^{{-\pi\zeta/\sqrt{{1-\zeta^2}}}} = {sp.latex(sp.simplify(sigma))} \approx {sp.latex(sp.N(sigma, 4) * 100)}\%",
+            fr"t_{{max}} = \frac{{\pi}}{{\omega_d}} = {sp.latex(sp.simplify(t_peak))} \text{{ s}}",
+            fr"t_s \approx \frac{{4}}{{\zeta\omega_n}} = {sp.latex(sp.simplify(t_settle))} \text{{ s}}",
         ]
 
         result.steps.append(Step(
@@ -147,15 +147,15 @@ def _analyze_second_order(system: System, result: AnalysisResult) -> AnalysisRes
         ))
 
         result.conclusion = (
-            f"Sistem de ordin II subamortizat: $\\zeta = {sp.latex(zeta_s)}$, "
-            f"$\\omega_n = {sp.latex(wn_s)}$ rad/s, "
-            f"suprareglaj $\\sigma = {sp.latex(sp.N(sigma * 100, 4))}\\%$, "
-            f"$t_s \\approx {sp.latex(sp.simplify(t_settle))}$ s."
+            fr"Sistem de ordin II subamortizat: $$\zeta = {sp.latex(zeta_s)}$$, "
+            fr"$$\omega_n = {sp.latex(wn_s)}$$ rad/s, "
+            fr"suprareglaj $$\sigma = {sp.latex(sp.N(sigma * 100, 4))}\%$$, "
+            fr"$$t_s \approx {sp.latex(sp.simplify(t_settle))}$$ s."
         )
     else:
         result.conclusion = (
-            f"Sistem de ordin II ({regime}): $\\zeta = {sp.latex(zeta_s)}$, "
-            f"$\\omega_n = {sp.latex(wn_s)}$ rad/s."
+            fr"Sistem de ordin II ({regime}): $$\zeta = {sp.latex(zeta_s)}$$, "
+            fr"$$\omega_n = {sp.latex(wn_s)}$$ rad/s."
         )
 
     return result
@@ -181,16 +181,16 @@ def _analyze_general(system: System, result: AnalysisResult) -> AnalysisResult:
 
     result.steps.append(Step(
         description="Polul dominant",
-        formulas=[f"p_{{dom}} = {sp.latex(dominant)}"],
+        formulas=[fr"p_{{dom}} = {sp.latex(dominant)}"],
         interpretation=(
-            f"Polul dominant determină aproximativ comportarea tranzitorie. "
-            f"Timp de stabilizare estimat: $t_s \\approx 4/|\\text{{Re}}(p_{{dom}})| = "
-            f"{sp.latex(sp.simplify(4/sigma_d))}$ s."
+            fr"Polul dominant determină aproximativ comportarea tranzitorie. "
+            fr"Timp de stabilizare estimat: $t_s \approx 4/|\text{{Re}}(p_{{dom}})| = "
+            fr"{sp.latex(sp.simplify(4/sigma_d))}$ s."
         ),
     ))
 
     result.conclusion = (
-        f"Sistem de ordin {system.order}. Polul dominant: ${sp.latex(dominant)}$. "
-        f"Timp de stabilizare estimat: $\\approx {sp.latex(sp.simplify(4/sigma_d))}$ s."
+        fr"Sistem de ordin {system.order}. Polul dominant: $${sp.latex(dominant)}$$. "
+        fr"Timp de stabilizare estimat: $$\approx {sp.latex(sp.simplify(4/sigma_d))}$$ s."
     )
     return result

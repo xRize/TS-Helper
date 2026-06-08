@@ -1,6 +1,7 @@
 """Parser pentru subsetul MATLAB utilizat în Teoria Sistemelor."""
 
 import re
+import sympy as sp
 from pathlib import Path
 
 from ts_helper.parser.ast_nodes import (
@@ -85,7 +86,10 @@ def _join_multiline_brackets(text: str) -> str:
     for line in lines:
         stripped = _strip_comment(line).strip()
         if buffer is not None:
-            buffer += ' ' + stripped
+            if not buffer.strip().endswith(';') and not buffer.strip().endswith(',') and not buffer.strip().endswith('['):
+                buffer += '; ' + stripped
+            else:
+                buffer += ' ' + stripped
             if ']' in stripped:
                 result.append(buffer)
                 buffer = None
@@ -205,6 +209,7 @@ def _parse_assignment(var_name: str, rhs: str, line_num: int):
     """Parsează partea dreaptă a unei atribuiri."""
 
     rhs = rhs.strip().rstrip(';').strip()
+    rhs = rhs.replace('^', '**')
 
     # tf(...) cu 2 argumente
     m = re.match(r'^tf\s*\((.+)\)$', rhs, re.DOTALL)
@@ -358,16 +363,21 @@ def _parse_conv(text: str):
 
 def _parse_vector_content(content: str) -> VectorLiteral:
     """Parsează conținutul unui vector [a b c] sau [a, b, c]."""
-    # Înlocuiește virgulele cu spații și splitează
+    # Înlocuiește virgulele cu spații
     content = content.replace(',', ' ')
-    # Tratează semnul negativ atașat la număr
     tokens = _tokenize_numbers(content)
+    tokens = _merge_operator_tokens(tokens)
+
     elements = []
     for tok in tokens:
         try:
             elements.append(_eval_scalar(tok))
         except Exception:
-            elements.append(tok)  # păstrează ca string/expresie
+            try:
+                # Încearcă sympify pentru variabile/expresii
+                elements.append(sp.sympify(tok.replace('^', '**'), evaluate=True))
+            except Exception:
+                elements.append(tok)
     return VectorLiteral(elements=elements)
 
 
@@ -380,15 +390,45 @@ def _parse_matrix(content: str) -> MatrixLiteral:
             continue
         row_str = row_str.replace(',', ' ')
         tokens = _tokenize_numbers(row_str)
+        tokens = _merge_operator_tokens(tokens)
         row = []
         for tok in tokens:
             try:
                 row.append(_eval_scalar(tok))
             except Exception:
-                row.append(tok)
+                try:
+                    row.append(sp.sympify(tok.replace('^', '**'), evaluate=True))
+                except Exception:
+                    row.append(tok)
         if row:
             rows.append(row)
     return MatrixLiteral(rows=rows)
+
+
+def _merge_operator_tokens(tokens: list[str]) -> list[str]:
+    """Unește tokenii care sunt operatori solitari cu vecinii lor."""
+    if not tokens:
+        return []
+    
+    new_tokens = []
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        # Dacă tokenul este un operator solitar, îl unim cu vecinii
+        if tok in ('+', '-', '*', '/', '^') and new_tokens and i + 1 < len(tokens):
+            prev = new_tokens.pop()
+            nxt = tokens[i+1]
+            new_tokens.append(prev + tok + nxt)
+            i += 2
+        elif tok in ('+', '-') and not new_tokens and i + 1 < len(tokens):
+            # Unar la început
+            nxt = tokens[i+1]
+            new_tokens.append(tok + nxt)
+            i += 2
+        else:
+            new_tokens.append(tok)
+            i += 1
+    return new_tokens
 
 
 def _tokenize_numbers(text: str) -> list[str]:

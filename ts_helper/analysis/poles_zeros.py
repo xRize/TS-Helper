@@ -8,7 +8,7 @@ from ts_helper.analysis.base import AnalysisResult, Step
 def analyze_poles_zeros(system: System) -> AnalysisResult:
     """Analiză completă poli-zerouri cu pași de calcul."""
     result = AnalysisResult(
-        title=f"Analiza Polilor și Zerourilor — {system.name}",
+        title=fr"Analiza Polilor și Zerourilor — {system.name}",
         theory_intro=(
             "Polii sunt valorile lui $s$ pentru care numitorul funcției de transfer "
             "se anulează. Zerourile sunt valorile lui $s$ pentru care numărătorul "
@@ -21,15 +21,15 @@ def analyze_poles_zeros(system: System) -> AnalysisResult:
     tf_latex = sp.latex(system.tf_expr)
     result.steps.append(Step(
         description="Funcția de transfer",
-        formulas=[f"H(s) = {tf_latex}"],
+        formulas=[fr"H(s) = {tf_latex}"],
     ))
 
     # Pas 2: Calculul polilor
     den_latex = sp.latex(system.tf_den.as_expr())
     poles = system.poles
-    pole_formulas = [f"\\text{{Numitor: }} {den_latex} = 0"]
+    pole_formulas = [fr"\text{{Denominator: }} {den_latex} = 0"]
     for i, p in enumerate(poles):
-        pole_formulas.append(f"p_{{{i+1}}} = {sp.latex(p)}")
+        pole_formulas.append(fr"p_{{{i+1}}} = {sp.latex(p)}")
 
     pole_step = Step(
         description="Calculul polilor (rădăcinile numitorului)",
@@ -52,7 +52,7 @@ def analyze_poles_zeros(system: System) -> AnalysisResult:
             parts.append("pe axa imaginară (la limita stabilității)")
         else:
             parts.append("instabil (semiplanul drept)")
-        classifications.append(f"$p_{{{i+1}}} = {sp.latex(p)}$ — {', '.join(parts)}")
+        classifications.append(fr"$p_{{{i+1}}} = {sp.latex(p)}$ — {', '.join(parts)}")
 
     pole_step.interpretation = "\n".join(classifications)
     result.steps.append(pole_step)
@@ -61,9 +61,9 @@ def analyze_poles_zeros(system: System) -> AnalysisResult:
     zeros = system.zeros
     if zeros:
         num_latex = sp.latex(system.tf_num.as_expr())
-        zero_formulas = [f"\\text{{Numărător: }} {num_latex} = 0"]
+        zero_formulas = [fr"\text{{Numerator: }} {num_latex} = 0"]
         for i, z in enumerate(zeros):
-            zero_formulas.append(f"z_{{{i+1}}} = {sp.latex(z)}")
+            zero_formulas.append(fr"z_{{{i+1}}} = {sp.latex(z)}")
         result.steps.append(Step(
             description="Calculul zerourilor (rădăcinile numărătorului)",
             formulas=zero_formulas,
@@ -81,11 +81,11 @@ def analyze_poles_zeros(system: System) -> AnalysisResult:
     n_imag = sum(1 for p in poles if sp.re(p) == 0)
 
     if n_unstable > 0:
-        stab_ext = f"**Extern instabil** (BIBO instabil) — {n_unstable} pol(i) în semiplanul drept"
+        stab_ext = fr"**Extern instabil** (BIBO instabil) — {n_unstable} pol(i) în semiplanul drept"
     elif n_imag > 0:
-        stab_ext = f"**La limita stabilității externe** — {n_imag} pol(i) pe axa imaginară"
+        stab_ext = fr"**La limita stabilității externe** — {n_imag} pol(i) pe axa imaginară"
     else:
-        stab_ext = "**Extern stabil** (BIBO stabil) — toți polii în semiplanul stâng"
+        stab_ext = fr"**Extern stabil** (BIBO stabil) — toți polii în semiplanul stâng"
 
     result.steps.append(Step(
         description="Clasificarea stabilității externe (BIBO)",
@@ -98,7 +98,7 @@ def analyze_poles_zeros(system: System) -> AnalysisResult:
     result.steps.append(Step(
         description="Clasificarea regimului de funcționare",
         formulas=[],
-        interpretation=f"Regim: **{regime}**.",
+        interpretation=fr"Regim: **{regime}**.",
     ))
 
     # Concluzie

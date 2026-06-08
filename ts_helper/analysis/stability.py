@@ -87,7 +87,7 @@ def count_sign_changes(table: list[list]) -> int:
 def analyze_stability(system: System) -> AnalysisResult:
     """Analiză completă de stabilitate prin Routh-Hurwitz."""
     result = AnalysisResult(
-        title=f"Analiza Stabilității — {system.name}",
+        title=fr"Analiza Stabilității — {system.name}",
         theory_intro=(
             "Criteriul Routh-Hurwitz determină numărul de poli cu parte reală pozitivă "
             "(instabili) fără a calcula explicit polii. Se construiește un tabel din "
@@ -102,7 +102,7 @@ def analyze_stability(system: System) -> AnalysisResult:
     den_latex = sp.latex(den_expr)
     result.steps.append(Step(
         description="Polinomul caracteristic",
-        formulas=[f"P(s) = {den_latex}"],
+        formulas=[fr"P(s) = {den_latex}"],
         interpretation=f"Grad: {system.order}. Coeficienți: {[str(c) for c in coeffs]}.",
     ))
 
@@ -141,7 +141,7 @@ def analyze_stability(system: System) -> AnalysisResult:
 
     # Formatare tabel ca array LaTeX
     n_cols = max(len(row) for row in table)
-    array_lines = ["\\begin{array}{c|" + "c" * n_cols + "}"]
+    array_lines = [r"\begin{array}{c|" + "c" * n_cols + "}"]
     for i, row in enumerate(table):
         power = system.order - i
         # Filtrăm zerourile de la final, dar păstrăm cel puțin primul element
@@ -152,8 +152,8 @@ def analyze_stability(system: System) -> AnalysisResult:
         while len(entries_list) < n_cols:
             entries_list.append("")
         entries_str = " & ".join(entries_list)
-        array_lines.append(f"s^{{{power}}} & {entries_str} \\\\")
-    array_lines.append("\\end{array}")
+        array_lines.append(fr"s^{{{power}}} & {entries_str} \\")
+    array_lines.append(r"\end{array}")
     table_formulas = ["\n".join(array_lines)]
 
     result.steps.append(Step(
@@ -184,11 +184,11 @@ def analyze_stability(system: System) -> AnalysisResult:
         conditions = []
         for i, entry in enumerate(first_col):
             if entry.free_symbols:
-                conditions.append(f"{sp.latex(entry)} > 0")
+                conditions.append(fr"{sp.latex(entry)} > 0")
             elif entry.is_positive:
                 pass
             elif entry.is_negative:
-                conditions.append(f"{sp.latex(entry)} > 0 \\text{{ (imposibil!)}}")
+                conditions.append(fr"{sp.latex(entry)} > 0 \text{{ (imposibil!)}}")
 
         result.steps.append(Step(
             description="Condițiile de stabilitate",
@@ -203,7 +203,7 @@ def analyze_stability(system: System) -> AnalysisResult:
 def analyze_stability_interval(den_coeffs: list, param: sp.Symbol) -> AnalysisResult:
     """Determină intervalul de stabilitate pentru un parametru."""
     result = AnalysisResult(
-        title=f"Intervalul de stabilitate pentru {sp.latex(param)}",
+        title=fr"Intervalul de stabilitate pentru {sp.latex(param)}",
     )
 
     table = build_routh_table(den_coeffs)
@@ -218,7 +218,7 @@ def analyze_stability_interval(den_coeffs: list, param: sp.Symbol) -> AnalysisRe
 
     formulas = []
     for entry, sol in conditions:
-        formulas.append(f"{sp.latex(entry)} > 0 \\Rightarrow {sp.latex(sol)}")
+        formulas.append(fr"{sp.latex(entry)} > 0 \Rightarrow {sp.latex(sol)}")
 
     result.steps.append(Step(
         description="Condițiile de stabilitate din tabelul Routh",

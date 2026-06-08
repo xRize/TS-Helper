@@ -1,4 +1,11 @@
-"""Generare raport Markdown complet cu YAML frontmatter."""
+"""Generare raport Markdown complet cu YAML frontmatter.
+
+This module is part of the CLI application and generates .md files.
+It should NOT be used by the GUI - the GUI should use its own analysis
+results directly without parsing markdown.
+
+CLI version: This module is in ts_helper/ directory and is completely separate from GUI.
+"""
 
 from datetime import datetime
 from ts_helper.analysis.base import AnalysisResult, Step
@@ -31,7 +38,7 @@ def generate_report(systems_info: list[dict], output_path: str) -> str:
     for sys_info in systems_info:
         lines.append(f"### Sistemul `{sys_info['name']}`")
         lines.append("")
-        lines.append(f"$${sys_info['tf_latex']}$$")
+        lines.append(f"$$H(s) = {sys_info['tf_latex']}$$")
         lines.append("")
         if sys_info.get('ss_info'):
             lines.append(sys_info['ss_info'])
@@ -139,6 +146,7 @@ def _render_analysis(analysis: AnalysisResult) -> list[str]:
         lines.append("")
 
         for formula in step.formulas:
+            print("FORMULA RAW:", repr(formula))
             lines.append(f"$${formula}$$")
             lines.append("")
 

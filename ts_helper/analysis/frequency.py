@@ -10,11 +10,11 @@ omega = sp.Symbol('omega', positive=True)
 def analyze_frequency(system: System) -> AnalysisResult:
     """Analiză completă în frecvență."""
     result = AnalysisResult(
-        title=f"Analiza în Frecvență — {system.name}",
+        title=fr"Analiza în Frecvență — {system.name}",
         theory_intro=(
-            "Analiza în frecvență studiază comportarea sistemului la intrări sinusoidale. "
-            "Diagrama Bode reprezintă modulul ($|H(j\\omega)|$ în dB) și faza ($\\angle H(j\\omega)$) "
-            "în funcție de pulsație. Marginile de stabilitate (câștig și fază) indică robustețea."
+            r"Analiza în frecvență studiază comportarea sistemului la intrări sinusoidale. "
+            r"Diagrama Bode reprezintă modulul ($$|H(j\omega)|$$ în dB) și faza ($$\angle H(j\omega)$$) "
+            r"în funcție de pulsație. Marginile de stabilitate (câștig și fază) indică robustețea."
         ),
     )
 
@@ -25,10 +25,10 @@ def analyze_frequency(system: System) -> AnalysisResult:
     H_jw_simplified = sp.simplify(H_jw)
 
     result.steps.append(Step(
-        description="Funcția de transfer în frecvență $H(j\\omega)$",
+        description=r"Funcția de transfer în frecvență $$H(j\omega)$$",
         formulas=[
             f"H(s) = {sp.latex(H_expr)}",
-            f"H(j\\omega) = {sp.latex(H_jw_simplified)}",
+            f"H(j\omega) = {sp.latex(H_jw_simplified)}",
         ],
     ))
 
@@ -44,8 +44,8 @@ def analyze_frequency(system: System) -> AnalysisResult:
     result.steps.append(Step(
         description="Modulul și faza",
         formulas=[
-            f"|H(j\\omega)| = {sp.latex(magnitude_simplified)}",
-            f"\\angle H(j\\omega) = \\arctan\\frac{{\\text{{Im}}}}{{\\text{{Re}}}} = {sp.latex(sp.simplify(phase))}",
+            fr"|H(j\omega)| = {sp.latex(magnitude_simplified)}",
+            fr"\angle H(j\omega) = \arctan\frac{{\text{{Im}}}}{{\text{{Re}}}} = {sp.latex(sp.simplify(phase))}",
         ],
     ))
 
@@ -56,11 +56,11 @@ def analyze_frequency(system: System) -> AnalysisResult:
     result.steps.append(Step(
         description="Câștiguri limită",
         formulas=[
-            f"|H(j \\cdot 0)| = {sp.latex(sp.simplify(gain_dc))}",
-            f"|H(j \\cdot \\infty)| = {sp.latex(sp.simplify(gain_inf))}",
+            fr"|H(j \cdot 0)| = {sp.latex(sp.simplify(gain_dc))}",
+            fr"|H(j \cdot \infty)| = {sp.latex(sp.simplify(gain_inf))}",
         ],
         interpretation=(
-            f"Câștig la frecvență joasă: ${sp.latex(sp.simplify(gain_dc))}$ "
+            fr"Câștig la frecvență joasă: $${sp.latex(sp.simplify(gain_dc))}$$ "
             f"({'trece-jos' if gain_dc != 0 and gain_inf == 0 else 'trece-sus' if gain_dc == 0 else 'bandă'})."
         ),
     ))
@@ -70,11 +70,11 @@ def analyze_frequency(system: System) -> AnalysisResult:
     for i, p in enumerate(system.poles):
         if p != 0 and sp.im(p) == 0:
             wc = sp.Abs(p)
-            break_formulas.append(f"\\omega_{{p,{i+1}}} = |{sp.latex(p)}| = {sp.latex(wc)} \\text{{ rad/s (pol)}}")
+            break_formulas.append(fr"\omega_{{p,{i+1}}} = |{sp.latex(p)}| = {sp.latex(wc)} \text{{ rad/s (pol)}}")
     for i, z in enumerate(system.zeros):
         if z != 0 and sp.im(z) == 0:
             wc = sp.Abs(z)
-            break_formulas.append(f"\\omega_{{z,{i+1}}} = |{sp.latex(z)}| = {sp.latex(wc)} \\text{{ rad/s (zero)}}")
+            break_formulas.append(fr"\omega_{{z,{i+1}}} = |{sp.latex(z)}| = {sp.latex(wc)} \text{{ rad/s (zero)}}")
 
     if break_formulas:
         result.steps.append(Step(
@@ -88,14 +88,14 @@ def analyze_frequency(system: System) -> AnalysisResult:
         description="Marginile de stabilitate",
         formulas=[],
         interpretation=(
-            "Marginea de câștig ($G_m$) și marginea de fază ($P_m$) se determină din diagramele Bode. "
+            "Marginea de câștig ($$G_m$$) și marginea de fază ($$P_m$$) se determină din diagramele Bode. "
             "Valorile exacte sunt calculate numeric și afișate pe grafic."
         ),
     ))
 
     result.conclusion = (
-        f"Analiza în frecvență completă. Câștig static: ${sp.latex(sp.simplify(gain_dc))}$. "
-        f"Consultați diagramele Bode și Nyquist pentru detalii."
+        fr"Analiza în frecvență completă. Câștig static: $${sp.latex(sp.simplify(gain_dc))}$$. "
+        fr"Consultați diagramele Bode și Nyquist pentru detalii."
     )
     result.plots.extend(["bode", "nyquist"])
     return result
@@ -106,8 +106,8 @@ def analyze_sinusoidal_response(system: System, A: float, w0: float) -> Analysis
     result = AnalysisResult(
         title=f"Răspuns Permanent Sinusoidal — {system.name}",
         theory_intro=(
-            "Dacă intrarea este $u(t) = A \\sin(\\omega_0 t)$, ieșirea la regim permanent este: "
-            "$y_p(t) = A \\cdot |H(j\\omega_0)| \\sin(\\omega_0 t + \\angle H(j\\omega_0))$."
+            r"Dacă intrarea este $$u(t) = A \sin(\omega_0 t)$$, ieșirea la regim permanent este: "
+            r"$$y_p(t) = A \cdot |H(j\omega_0)| \sin(\omega_0 t + \angle H(j\omega_0))$$."
         ),
     )
 
@@ -125,11 +125,11 @@ def analyze_sinusoidal_response(system: System, A: float, w0: float) -> Analysis
     phase = sp.simplify(sp.atan2(im_part, re_part))
 
     result.steps.append(Step(
-        description=f"Calculul $H(j\\omega_0)$ pentru $\\omega_0 = {w0}$",
+        description=fr"Calculul $$H(j\omega_0)$$ pentru \omega_0 = {w0}",
         formulas=[
-            f"H(j{w0}) = {sp.latex(H_jw0_simplified)}",
-            f"|H(j{w0})| = {sp.latex(mag)}",
-            f"\\angle H(j{w0}) = {sp.latex(phase)} \\text{{ rad}}",
+            fr"H(j{w0}) = {sp.latex(H_jw0_simplified)}",
+            fr"|H(j{w0})| = {sp.latex(mag)}",
+            fr"\angle H(j{w0}) = {sp.latex(phase)} \text{{ rad}}",
         ],
     ))
 
@@ -139,12 +139,12 @@ def analyze_sinusoidal_response(system: System, A: float, w0: float) -> Analysis
     result.steps.append(Step(
         description="Răspunsul permanent",
         formulas=[
-            f"y_p(t) = {sp.latex(A_sym)} \\cdot {sp.latex(mag)} \\sin({w0}t + {sp.latex(phase)})",
-            f"y_p(t) = {sp.latex(sp.simplify(y_amp))} \\sin({w0}t + {sp.latex(phase)})",
+            fr"y_p(t) = {sp.latex(A_sym)} \cdot {sp.latex(mag)} \sin({w0}t + {sp.latex(phase)})",
+            fr"y_p(t) = {sp.latex(sp.simplify(y_amp))} \sin({w0}t + {sp.latex(phase)})",
         ],
     ))
 
     result.conclusion = (
-        f"$y_p(t) = {sp.latex(sp.simplify(y_amp))} \\sin({w0}t + {sp.latex(phase)})$"
+        fr"$$y_p(t) = {sp.latex(sp.simplify(y_amp))} \sin({w0}t + {sp.latex(phase)})$$"
     )
     return result
