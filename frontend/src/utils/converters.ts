@@ -41,7 +41,8 @@ function parseODETerms(expr: string): ODETerm[] {
 
   for (const part of parts) {
     const term = parseSingleODETerm(part);
-    if (term) terms.push(term);
+    if (!term) throw new Error(`Termen EDO nu este valid: "${part}".`);
+    terms.push(term);
   }
   return terms;
 }
@@ -52,7 +53,7 @@ function parseSingleODETerm(term: string): ODETerm | null {
 
   // Match patterns like: 3y'', -2.5u', y, 4u(3), etc.
   // Pattern: optional_coeff * variable * derivative_notation
-  const regex = /^([+-]?\s*[\d.]*)\s*\*?\s*([yu])\s*((?:'+|\(\d+\))?)\s*$/;
+  const regex = /^([+-]?\s*(?:(?:\d+(?:\.\d*)?)|(?:\.\d+))?)\s*\*?\s*([yu])\s*((?:'+|\(\d+\))?)\s*$/;
   const m = term.match(regex);
   if (!m) return null;
 
@@ -129,14 +130,17 @@ export function convertODEToTF(input: string): ConversionResult {
   const lhsStr = eqParts[0].trim();
   const rhsStr = eqParts[1].trim();
 
-  const lhsTerms = parseODETerms(lhsStr);
-  const rhsTerms = parseODETerms(rhsStr);
+  let lhsTerms: ODETerm[];
+  let rhsTerms: ODETerm[];
+  try {
+    lhsTerms = parseODETerms(lhsStr);
+    rhsTerms = /^[-+]?0(?:\.0+)?$/.test(rhsStr) ? [] : parseODETerms(rhsStr);
+  } catch (err) {
+    return { matlabCode: '', steps: [], error: (err as Error).message };
+  }
 
   if (lhsTerms.length === 0) {
     return { matlabCode: '', steps: [], error: 'Nu s-au putut parsa termenii din partea stângă.' };
-  }
-  if (rhsTerms.length === 0) {
-    return { matlabCode: '', steps: [], error: 'Nu s-au putut parsa termenii din partea dreaptă.' };
   }
 
   // Step 1: Show the original ODE
@@ -149,6 +153,12 @@ export function convertODEToTF(input: string): ConversionResult {
   // Collect y-terms (output) from LHS and u-terms (input) from RHS
   const yTerms = lhsTerms.filter(t => t.variable === 'y');
   const uTerms = rhsTerms.filter(t => t.variable === 'u');
+  if (yTerms.length !== lhsTerms.length) {
+    return { matlabCode: '', steps: [], error: 'Partea stângă poate conține doar termeni cu y.' };
+  }
+  if (uTerms.length !== rhsTerms.length) {
+    return { matlabCode: '', steps: [], error: 'Partea dreaptă poate conține doar termeni cu u.' };
+  }
 
   // Also check for constant terms on RHS (terms without variable) - we'll ignore for TF
   // and any cross terms
@@ -267,8 +277,19 @@ function tfToLatex(num: number[], den: number[]): string {
 
 export function convertBlockDiagramToTF(config: BlockDiagramConfig): ConversionResult {
   const steps: ConversionStep[] = [];
+  if (!config.blocks.length) return { matlabCode: '', steps, error: 'Schema nu conține blocuri.' };
+  if (!config.forwardPath.length) return { matlabCode: '', steps, error: 'Calea directă nu poate fi goală.' };
+  if (!['negative_feedback', 'positive_feedback', 'series', 'parallel'].includes(config.topology)) {
+    return { matlabCode: '', steps, error: 'Topologia schemei nu este suportată.' };
+  }
   const blockMap = new Map<string, BlockTF>();
-  for (const b of config.blocks) blockMap.set(b.name, b);
+  for (const b of config.blocks) {
+    if (!b.num.length || !b.den.length || b.den.every(c => c === 0) ||
+        [...b.num, ...b.den].some(c => !Number.isFinite(c))) {
+      return { matlabCode: '', steps, error: `Coeficienți invalizi pentru blocul "${b.name}".` };
+    }
+    blockMap.set(b.name, b);
+  }
 
   // Step 1: Show individual blocks
   const blockLatexParts = config.blocks.map(b =>
@@ -329,22 +350,17 @@ export function convertBlockDiagramToTF(config: BlockDiagramConfig): ConversionR
   }
 
   if (config.topology === 'parallel') {
-    // Parallel: H = G1 + G2 (only for 2 blocks)
-    if (config.forwardPath.length === 2) {
-      const b1 = blockMap.get(config.forwardPath[0])!;
-      const b2 = blockMap.get(config.forwardPath[1])!;
-      const resNum = polyAdd(
-        polyMultiply(b1.num, b2.den),
-        polyMultiply(b2.num, b1.den)
-      );
-      const resDen = polyMultiply(b1.den, b2.den);
-      const matlabCode = `H = tf(${coeffsToPolyString(resNum)}, ${coeffsToPolyString(resDen)})`;
-      steps.push({
-        title: 'Rezultat: conexiune paralelă',
-        latex: `H(s) = ${tfToLatex(resNum, resDen)}`,
-      });
-      return { matlabCode, steps };
+    let resNum = [0];
+    let resDen = [1];
+    for (const name of config.forwardPath) {
+      const block = blockMap.get(name);
+      if (!block) return { matlabCode: '', steps, error: `Blocul "${name}" nu a fost definit.` };
+      resNum = polyAdd(polyMultiply(resNum, block.den), polyMultiply(block.num, resDen));
+      resDen = polyMultiply(resDen, block.den);
     }
+    const matlabCode = `H = tf(${coeffsToPolyString(resNum)}, ${coeffsToPolyString(resDen)})`;
+    steps.push({ title: 'Rezultat: conexiune paralelă', latex: `H(s) = ${tfToLatex(resNum, resDen)}` });
+    return { matlabCode, steps };
   }
 
   // Feedback topology
@@ -405,14 +421,21 @@ export function parseBlockDiagramText(text: string): { config: BlockDiagramConfi
 
   for (const line of lines) {
     // Check for tf definition: Name = tf([...], [...])
-    const tfMatch = line.match(/^(\w+)\s*=\s*tf\(\s*\[([^\]]*)\]\s*,\s*\[([^\]]*)\]\s*\)/i);
+    const tfMatch = line.match(/^(\w+)\s*=\s*tf\(\s*\[([^\]]*)\]\s*,\s*\[([^\]]*)\]\s*\)\s*;?$/i);
     if (tfMatch) {
       const name = tfMatch[1];
-      const num = tfMatch[2].split(/[\s,]+/).map(Number).filter(n => !isNaN(n));
-      const den = tfMatch[3].split(/[\s,]+/).map(Number).filter(n => !isNaN(n));
-      if (num.length > 0 && den.length > 0) {
-        blocks.push({ name, num, den });
+      const parseCoefficients = (value: string): number[] | null => {
+        const tokenPattern = '[+-]?(?:(?:\\d+(?:\\.\\d*)?)|(?:\\.\\d+))(?:[eE][+-]?\\d+)?';
+        const tokens = value.trim() ? value.trim().split(/[\s,]+/) : [];
+        if (!tokens.length || tokens.some(token => !new RegExp(`^${tokenPattern}$`).test(token))) return null;
+        return tokens.map(Number);
+      };
+      const num = parseCoefficients(tfMatch[2]);
+      const den = parseCoefficients(tfMatch[3]);
+      if (!num || !den || den.every(n => n === 0)) {
+        return { config: { blocks, topology, forwardPath, feedbackPath }, error: `Coeficienți invalizi pentru blocul "${name}".` };
       }
+      blocks.push({ name, num, den });
       continue;
     }
 
@@ -424,6 +447,7 @@ export function parseBlockDiagramText(text: string): { config: BlockDiagramConfi
       else if (val.includes('pozitiv') || val.includes('positive')) topology = 'positive_feedback';
       else if (val.includes('serie') || val.includes('series')) topology = 'series';
       else if (val.includes('paralel') || val.includes('parallel')) topology = 'parallel';
+      else return { config: { blocks, topology, forwardPath, feedbackPath }, error: `Topologie necunoscută: "${val}".` };
       continue;
     }
 
@@ -443,6 +467,8 @@ export function parseBlockDiagramText(text: string): { config: BlockDiagramConfi
       }
       continue;
     }
+
+    return { config: { blocks, topology, forwardPath, feedbackPath }, error: `Linie necunoscută: "${line}".` };
   }
 
   if (blocks.length === 0) {

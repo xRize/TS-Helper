@@ -290,6 +290,7 @@ export function AnalysisResults() {
   const handleAnalyze = async () => {
     setLoading(true);
     setError(null);
+    setResponse(null);
     setConversionSteps([]);
 
     let codeToSend = matlabCode;

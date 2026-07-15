@@ -131,7 +131,7 @@ def main():
         sys.exit(1)
 
 
-def _build_systems(statements) -> list[System]:
+def _build_systems(statements, warnings: list[str] | None = None) -> list[System]:
     """Construiește obiectele System din instrucțiunile parsate."""
     env = {}  # variabile definite: name -> value
     systems = []  # sistemele identificate
@@ -191,7 +191,9 @@ def _build_systems(statements) -> list[System]:
             elif isinstance(stmt, ZPKFromTF):
                 tf_sys = env.get(stmt.tf_var)
                 if isinstance(tf_sys, System):
-                    env[stmt.name] = tf_sys
+                    new_sys = System.from_tf(tf_sys.num_coeffs, tf_sys.den_coeffs, name=stmt.name)
+                    env[stmt.name] = new_sys
+                    systems.append(new_sys)
 
             elif isinstance(stmt, ConnectionCmd):
                 result_sys = _handle_connection(stmt, env)
@@ -221,10 +223,20 @@ def _build_systems(statements) -> list[System]:
             elif isinstance(stmt, MinrealCall):
                 src = env.get(stmt.system_var)
                 if isinstance(src, System):
-                    env[stmt.name] = src
+                    num, den = sp.fraction(sp.cancel(src.tf_expr))
+                    new_sys = System.from_tf(
+                        sp.Poly(num, sp.Symbol('s')).all_coeffs(),
+                        sp.Poly(den, sp.Symbol('s')).all_coeffs(),
+                        name=stmt.name,
+                    )
+                    env[stmt.name] = new_sys
+                    systems.append(new_sys)
 
         except Exception as e:
-            print(f"    ⚠ Nu s-a putut procesa: {stmt} ({e})")
+            message = f"Nu s-a putut procesa {stmt}: {e}"
+            print(f"    ⚠ {message}")
+            if warnings is not None:
+                warnings.append(message)
 
     return systems
 
@@ -236,7 +248,9 @@ def _resolve_value(val, env):
     if isinstance(val, VectorLiteral):
         return [_resolve_element(e, env) for e in val.elements]
     if isinstance(val, VariableRef):
-        return env.get(val.name, val.name)
+        if val.name not in env:
+            raise ValueError(f"Variabilă nedefinită: {val.name}")
+        return env[val.name]
     if isinstance(val, ConvCall):
         return _resolve_conv(val, env)
     if isinstance(val, Expression):
@@ -251,6 +265,16 @@ def _resolve_element(elem, env):
     if isinstance(elem, str):
         # Încearcă evaluare ca expresie
         return _eval_expression(elem, env)
+    if isinstance(elem, sp.Expr):
+        substitutions = {
+            sp.Symbol(name): value
+            for name, value in env.items()
+            if isinstance(value, (int, float, sp.Number))
+        }
+        resolved = sp.simplify(elem.subs(substitutions))
+        if resolved.free_symbols:
+            raise ValueError(f"Variabilă nedefinită în expresie: {resolved}")
+        return float(resolved) if resolved.is_number else resolved
     return elem
 
 
@@ -258,14 +282,15 @@ def _eval_expression(text: str, env: dict):
     """Evaluează o expresie MATLAB simplă folosind variabilele din env."""
     text = text.strip().replace('^', '**')
     # Construim un namespace cu variabilele scalare
-    ns = {}
-    for k, v in env.items():
-        if isinstance(v, (int, float)):
-            ns[k] = v
+    ns = {k: v for k, v in env.items() if isinstance(v, (int, float, sp.Number))}
     try:
-        return float(eval(text, {"__builtins__": {}}, ns))
-    except Exception:
-        return text
+        expr = sp.sympify(text, locals=ns)
+        if expr.free_symbols:
+            raise ValueError(f"Variabilă nedefinită în expresie: {expr}")
+        value = sp.simplify(expr)
+        return float(value) if value.is_number else value
+    except Exception as exc:
+        raise ValueError(f"Expresie invalidă '{text}': {exc}") from exc
 
 
 def _resolve_to_list(val, env) -> list:
@@ -274,12 +299,18 @@ def _resolve_to_list(val, env) -> list:
         return [val.value]
     if isinstance(val, VectorLiteral):
         return [_resolve_element(e, env) for e in val.elements]
+    if isinstance(val, MatrixLiteral):
+        if any(len(row) != 1 for row in val.rows):
+            raise ValueError("Coeficienții polinomului trebuie să fie un vector, nu o matrice")
+        return [_resolve_element(row[0], env) for row in val.rows]
     if isinstance(val, VariableRef):
         resolved = env.get(val.name)
         if isinstance(resolved, list):
             return resolved
         if isinstance(resolved, (int, float)):
             return [resolved]
+        if resolved is None:
+            raise ValueError(f"Variabilă nedefinită: {val.name}")
         return [resolved]
     if isinstance(val, ConvCall):
         return _resolve_conv(val, env)
@@ -304,9 +335,13 @@ def _resolve_scalar(val, env):
     if isinstance(val, NumberLiteral):
         return val.value
     if isinstance(val, VariableRef):
-        return env.get(val.name, 0)
+        if val.name not in env:
+            raise ValueError(f"Variabilă nedefinită: {val.name}")
+        return env[val.name]
     if isinstance(val, Expression):
         return _eval_expression(val.text, env)
+    if isinstance(val, sp.Expr):
+        return _resolve_element(val, env)
     return val
 
 
@@ -344,6 +379,13 @@ def _resolve_matrix_arg(val, env):
 def _handle_connection(stmt: ConnectionCmd, env) -> System | None:
     """Procesează o comandă de conexiune."""
     args = stmt.args
+    feedback_sign = -1
+    if stmt.connection_type == 'feedback' and len(args) == 3:
+        sign_arg = args[2]
+        if not isinstance(sign_arg, NumberLiteral) or sign_arg.value not in (-1, 1):
+            return None
+        feedback_sign = int(sign_arg.value)
+        args = args[:2]
     sys_args = []
     for arg in args:
         if isinstance(arg, VariableRef):
@@ -358,15 +400,23 @@ def _handle_connection(stmt: ConnectionCmd, env) -> System | None:
         else:
             return None
 
+    if stmt.connection_type == 'feedback' and len(sys_args) == 1:
+        return feedback_connection(sys_args[0], None, name=stmt.name)
     if len(sys_args) < 2:
         return None
 
     if stmt.connection_type == 'series':
-        return series_connection(sys_args[0], sys_args[1], name=stmt.name)
+        result = sys_args[0]
+        for other in sys_args[1:]:
+            result = series_connection(result, other, name=stmt.name)
+        return result
     elif stmt.connection_type == 'parallel':
-        return parallel_connection(sys_args[0], sys_args[1], name=stmt.name)
+        result = sys_args[0]
+        for other in sys_args[1:]:
+            result = parallel_connection(result, other, name=stmt.name)
+        return result
     elif stmt.connection_type == 'feedback':
-        return feedback_connection(sys_args[0], sys_args[1], name=stmt.name)
+        return feedback_connection(sys_args[0], sys_args[1], sign=feedback_sign, name=stmt.name)
 
     return None
 

@@ -2,6 +2,7 @@
 
 import sympy as sp
 import numpy as np
+from math import factorial
 from scipy import signal as sig
 from ts_helper.models.system import System, s
 from ts_helper.analysis.base import AnalysisResult, Step
@@ -38,17 +39,28 @@ def _residue_to_time_latex(residues, poles, direct_terms):
     for i, (r, p) in enumerate(zip(residues, poles)):
         if i in used:
             continue
+        same_pole = [j for j in range(i, len(poles))
+                     if j not in used and abs(poles[j] - p) < 1e-8]
+        for j in same_pole:
+            used.add(j)
         re_r, im_r = float(np.real(r)), float(np.imag(r))
         re_p, im_p = float(np.real(p)), float(np.imag(p))
 
         if abs(im_p) < 1e-10:
-            # Real pole: r * e^(p*t)
-            if abs(re_p) < 1e-10:
-                # Pole at origin → constant
-                parts.append(f"{_fmt(re_r)}")
-            else:
-                parts.append(f"{_fmt(re_r)} e^{{{_fmt(re_p)}t}}")
+            # For a repeated pole, scipy orders residues by increasing
+            # denominator power: r_j/(s-p)^(j+1).
+            for j in same_pole:
+                coeff = complex(residues[j])
+                if abs(coeff) < 1e-10:
+                    continue
+                power = j - i
+                factor = "" if power == 0 else f"\\frac{{t^{{{power}}}}}{{{factorial(power)}}}"
+                exp_part = "" if abs(re_p) < 1e-10 else f"e^{{{_fmt(re_p)}t}}"
+                parts.append(f"{_fmt(coeff.real)} {factor} {exp_part}".strip())
         else:
+            if len(same_pole) > 1:
+                parts.append(f"{_fmt(re_r)} e^{{{_fmt(re_p)}t}}")
+                continue
             # Complex conjugate pair — combine into real sinusoidal form
             # Find conjugate
             for j in range(i + 1, len(poles)):

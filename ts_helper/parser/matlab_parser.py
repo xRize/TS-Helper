@@ -49,13 +49,21 @@ def parse_text(text: str, source: str = "<string>") -> ParsedFile:
     statements = []
     warnings = []
 
+    # Comentariile trebuie eliminate înainte de a uni expresii pe mai multe linii;
+    # altfel textul unui comentariu dintr-un literal este interpretat ca date.
+    text = "\n".join(_strip_comment(line) for line in text.splitlines())
+
     # Unește liniile continuate cu ...
     text = re.sub(r'\.\.\.\s*\n', '', text)
 
     # Unește liniile cu matrice multi-linie (detectează [ fără ] pe aceeași linie)
     text = _join_multiline_brackets(text)
 
-    for line_num, raw_line in enumerate(text.split('\n'), 1):
+    logical_lines = []
+    for raw_line in text.split('\n'):
+        logical_lines.extend(_split_statements(raw_line))
+
+    for line_num, raw_line in enumerate(logical_lines, 1):
         line = _strip_comment(raw_line).strip()
         if not line:
             continue
@@ -78,23 +86,61 @@ def parse_text(text: str, source: str = "<string>") -> ParsedFile:
     return ParsedFile(statements=statements, warnings=warnings)
 
 
+def _split_statements(line: str) -> list[str]:
+    """Split semicolon-separated MATLAB statements outside literals."""
+    result = []
+    start = 0
+    bracket_depth = 0
+    paren_depth = 0
+    in_string = False
+    quote = None
+    for i, ch in enumerate(line):
+        if ch in ("'", '"'):
+            if in_string and ch == quote:
+                in_string = False
+                quote = None
+            elif not in_string:
+                in_string = True
+                quote = ch
+        elif not in_string:
+            if ch == '[':
+                bracket_depth += 1
+            elif ch == ']':
+                bracket_depth = max(0, bracket_depth - 1)
+            elif ch == '(':
+                paren_depth += 1
+            elif ch == ')':
+                paren_depth = max(0, paren_depth - 1)
+            elif ch == ';' and bracket_depth == 0 and paren_depth == 0:
+                if line[start:i].strip():
+                    result.append(line[start:i])
+                start = i + 1
+    if line[start:].strip():
+        result.append(line[start:])
+    return result
+
+
 def _join_multiline_brackets(text: str) -> str:
     """Unește liniile care conțin matrice/vectori pe mai multe linii."""
     lines = text.split('\n')
     result = []
     buffer = None
+    bracket_depth = 0
     for line in lines:
-        stripped = _strip_comment(line).strip()
+        stripped = line.strip()
         if buffer is not None:
             if not buffer.strip().endswith(';') and not buffer.strip().endswith(',') and not buffer.strip().endswith('['):
                 buffer += '; ' + stripped
             else:
                 buffer += ' ' + stripped
-            if ']' in stripped:
+            bracket_depth += stripped.count('[') - stripped.count(']')
+            if bracket_depth <= 0:
                 result.append(buffer)
                 buffer = None
-        elif '[' in stripped and ']' not in stripped and '=' in stripped.split('[')[0]:
+                bracket_depth = 0
+        elif '[' in stripped and stripped.count('[') > stripped.count(']'):
             buffer = stripped
+            bracket_depth = stripped.count('[') - stripped.count(']')
         else:
             result.append(line)
     if buffer:
@@ -105,13 +151,17 @@ def _join_multiline_brackets(text: str) -> str:
 def _strip_comment(line: str) -> str:
     """Elimină comentariile MATLAB (% ...) dintr-o linie."""
     # Atenție la % în interiorul stringurilor — nu avem stringuri relevante
-    in_bracket = 0
+    in_string = False
+    quote = None
     for i, ch in enumerate(line):
-        if ch == '[':
-            in_bracket += 1
-        elif ch == ']':
-            in_bracket -= 1
-        elif ch == '%' and in_bracket == 0:
+        if ch in ("'", '"'):
+            if in_string and ch == quote:
+                in_string = False
+                quote = None
+            elif not in_string:
+                in_string = True
+                quote = ch
+        elif ch == '%' and not in_string:
             return line[:i]
     return line
 
@@ -327,7 +377,7 @@ def _parse_arg(arg: str):
         return _parse_conv(arg)
 
     # Vector/matrice literal
-    m = re.match(r'^\[(.+)\]$', arg, re.DOTALL)
+    m = re.match(r'^\[(.*)\]$', arg, re.DOTALL)
     if m:
         content = m.group(1)
         if ';' in content:
@@ -365,6 +415,8 @@ def _parse_vector_content(content: str) -> VectorLiteral:
     """Parsează conținutul unui vector [a b c] sau [a, b, c]."""
     # Înlocuiește virgulele cu spații
     content = content.replace(',', ' ')
+    if not content.strip():
+        return VectorLiteral(elements=[])
     tokens = _tokenize_numbers(content)
     tokens = _merge_operator_tokens(tokens)
 
@@ -377,7 +429,7 @@ def _parse_vector_content(content: str) -> VectorLiteral:
                 # Încearcă sympify pentru variabile/expresii
                 elements.append(sp.sympify(tok.replace('^', '**'), evaluate=True))
             except Exception:
-                elements.append(tok)
+                elements.append(sp.sympify(tok.replace('^', '**'), evaluate=True))
     return VectorLiteral(elements=elements)
 
 
@@ -399,9 +451,11 @@ def _parse_matrix(content: str) -> MatrixLiteral:
                 try:
                     row.append(sp.sympify(tok.replace('^', '**'), evaluate=True))
                 except Exception:
-                    row.append(tok)
+                    row.append(sp.sympify(tok.replace('^', '**'), evaluate=True))
         if row:
             rows.append(row)
+    if rows and len({len(row) for row in rows}) != 1:
+        raise EroareSintaxa(f"Matrice neregulată: {content}")
     return MatrixLiteral(rows=rows)
 
 

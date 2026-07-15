@@ -57,8 +57,9 @@ def get_nyquist_data(system):
 
 def get_rlocus_data(system):
     """Returnează datele pentru locul rădăcinilor."""
-    from scipy import signal
     num, den = _get_numeric_tf(system)
+    if len(num) > len(den):
+        raise ValueError("Locul rădăcinilor necesită o funcție de transfer proprie")
     gains = np.logspace(-2, 4, 500)
     branches = [] # list of branches, each is a list of complex points
     
@@ -66,7 +67,7 @@ def get_rlocus_data(system):
     for k in gains:
         # Asigurăm că lungimea este egală cu gradul numitorului pentru a avea același număr de rădăcini
         target_len = len(den)
-        num_padded = np.array(num + [0] * (target_len - len(num)))
+        num_padded = np.pad(np.asarray(num, dtype=float), (target_len - len(num), 0))
         cl_den = np.polyadd(den, k * num_padded)
         roots = np.roots(cl_den)
         
@@ -81,16 +82,16 @@ def get_rlocus_data(system):
     branches_arr = np.array(branches)
     branches = branches_arr.T.tolist()
     
-    poles = np.roots(den).tolist()
-    zeros = (np.roots(num) if len(num) > 1 else []).tolist()
+    poles = np.roots(den)
+    zeros = np.roots(num) if len(num) > 1 else np.array([])
     
     return {
         "branches_real": [[p.real for p in b] for b in branches],
         "branches_imag": [[p.imag for p in b] for b in branches],
-        "poles_real": [p.real for p in poles],
-        "poles_imag": [p.imag for p in poles],
-        "zeros_real": [z.real for z in zeros],
-        "zeros_imag": [z.imag for z in zeros],
+        "poles_real": [float(p.real) for p in poles],
+        "poles_imag": [float(p.imag) for p in poles],
+        "zeros_real": [float(z.real) for z in zeros],
+        "zeros_imag": [float(z.imag) for z in zeros],
     }
 
 def get_pzmap_data(system):
@@ -245,7 +246,10 @@ def plot_root_locus(system, output_dir: Path) -> str:
     gains = np.logspace(-2, 4, 2000)
     all_roots = []
     for k in gains:
-        cl_den = np.polyadd(den, k * np.array(num + [0] * (len(den) - len(num))))
+        if len(num) > len(den):
+            raise ValueError("Locul rădăcinilor necesită o funcție de transfer proprie")
+        num_padded = np.pad(np.asarray(num, dtype=float), (len(den) - len(num), 0))
+        cl_den = np.polyadd(den, k * num_padded)
         roots = np.roots(cl_den)
         all_roots.append(roots)
 
@@ -258,7 +262,7 @@ def plot_root_locus(system, output_dir: Path) -> str:
 
     # Polii și zerourile
     poles_num = np.roots(den)
-    zeros_num = np.roots(num) if len(num) > 1 else []
+    zeros_num = np.roots(num) if len(num) > 1 else np.array([])
     ax.plot(poles_num.real, poles_num.imag, 'rx', markersize=10, markeredgewidth=2, label='Poli')
     if len(zeros_num) > 0:
         ax.plot(zeros_num.real, zeros_num.imag, 'go', markersize=10, markeredgewidth=2,

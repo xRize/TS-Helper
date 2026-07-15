@@ -29,7 +29,7 @@ def analyze_frequency(system: System) -> AnalysisResult:
         description=r"Funcția de transfer în frecvență $$H(j\omega)$$",
         formulas=[
             f"H(s) = {sp.latex(H_expr)}",
-            f"H(j\omega) = {sp.latex(H_jw_simplified)}",
+            fr"H(j\omega) = {sp.latex(H_jw_simplified)}",
         ],
     ))
 

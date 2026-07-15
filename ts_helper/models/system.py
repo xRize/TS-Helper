@@ -33,12 +33,18 @@ class System:
 
         Coeficienții sunt în ordine descrescătoare: [a_n, a_{n-1}, ..., a_0].
         """
+        if not num_coeffs or not den_coeffs:
+            raise EroareSistem(name, "Numărătorul și numitorul trebuie să fie nenuli și nevidi.")
+        if any(not isinstance(c, (int, float, sp.Number)) for c in (*num_coeffs, *den_coeffs)):
+            raise EroareSistem(name, "Coeficienții funcției de transfer trebuie să fie numerici.")
         sys = cls(name=name)
         # Convertim la Rational pentru precizie simbolică
         num_r = [Rational(c).limit_denominator(10**12) if isinstance(c, float) else c for c in num_coeffs]
         den_r = [Rational(c).limit_denominator(10**12) if isinstance(c, float) else c for c in den_coeffs]
         sys._tf_num = Poly(sum(c * s**i for i, c in enumerate(reversed(num_r))), s)
         sys._tf_den = Poly(sum(c * s**i for i, c in enumerate(reversed(den_r))), s)
+        if sys._tf_den.is_zero:
+            raise EroareSistem(name, "Numitorul funcției de transfer nu poate fi polinomul nul.")
         return sys
 
     @classmethod
@@ -67,6 +73,13 @@ class System:
                 sys.ss_D = Matrix([[D]])
         if sys.ss_D.shape == ():
             sys.ss_D = Matrix([[0]])
+        n = sys.ss_A.rows
+        if sys.ss_A.cols != n:
+            raise EroareSistem(name, "Matricea A trebuie să fie pătrată.")
+        if sys.ss_B.rows != n or sys.ss_C.cols != n:
+            raise EroareSistem(name, "Dimensiunile matricelor B și C nu corespund lui A.")
+        if sys.ss_D.shape != (sys.ss_C.rows, sys.ss_B.cols):
+            raise EroareSistem(name, "Dimensiunea matricei D nu corespunde ieșirilor și intrărilor.")
         return sys
 
     @classmethod
@@ -123,8 +136,9 @@ class System:
     @property
     def poles(self) -> list:
         if self._poles is None:
+            _, den = self._cancelled_num_den()
             self._poles = sorted(
-                sp.solve(self.tf_den.as_expr(), s),
+                sp.solve(den, s),
                 key=lambda p: (sp.re(p), sp.im(p))
             )
         return self._poles
@@ -132,8 +146,9 @@ class System:
     @property
     def zeros(self) -> list:
         if self._zeros is None:
+            num, _ = self._cancelled_num_den()
             self._zeros = sorted(
-                sp.solve(self.tf_num.as_expr(), s),
+                sp.solve(num, s) if num != 0 else [],
                 key=lambda z: (sp.re(z), sp.im(z))
             )
         return self._zeros
@@ -196,6 +211,11 @@ class System:
             return sp.oo
         return self.tf_expr.subs(s, 0)
 
+    def _cancelled_num_den(self) -> tuple[sp.Expr, sp.Expr]:
+        """Return the numerator and denominator after pole-zero cancellation."""
+        num, den = sp.fraction(sp.cancel(self.tf_expr))
+        return sp.expand(num), sp.expand(den)
+
     # ── Conversii ──
 
     def _compute_tf_from_ss(self):
@@ -219,18 +239,22 @@ class System:
         Returnează (A, B, C, D) ca matrici SymPy.
         """
         n = self.order
+        if n == 0:
+            return sp.zeros(0, 0), sp.zeros(0, 1), sp.zeros(1, 0), Matrix([[self.tf_expr]])
         den_c = self.den_coeffs
         num_c = self.num_coeffs
 
         # Normalizăm (coeficientul dominant al numitorului = 1)
         lc = den_c[0]
         a = [c / lc for c in den_c[1:]]  # a_{n-1}, ..., a_0
-        # Padding numărător la lungime n
-        d_val = sp.S.Zero
-        if len(num_c) > n:
-            # Sistem impropriu sau D != 0
-            d_val = num_c[0] / lc
-            num_c = num_c[1:]
+        # Separăm termenul de trecere directă prin împărțire polinomială.
+        num_poly = self.tf_num.monic() * self.tf_num.LC()
+        den_poly = self.tf_den.monic() * self.tf_den.LC()
+        quotient, remainder = sp.div(num_poly, den_poly)
+        if sp.degree(quotient, s) > 0:
+            raise EroareSistem(self.name, "Sistemul impropriu nu are o realizare FCC standard.")
+        d_val = sp.simplify(quotient.as_expr() if quotient else 0)
+        num_c = Poly(remainder, s).all_coeffs() if remainder != 0 else [sp.S.Zero]
         b = [sp.S.Zero] * (n - len(num_c)) + [c / lc for c in num_c]  # b_{n-1}, ..., b_0
 
         # Matricea A (companion)

@@ -44,6 +44,19 @@ def build_routh_table(poly_coeffs: list) -> list[list]:
     for i in range(2, n + 1):
         prev_prev = table[i - 2]
         prev = table[i - 1]
+
+        # An entire zero row indicates a symmetric pair of roots. Replace it
+        # with the derivative of the auxiliary polynomial from the row above.
+        if all(value == 0 for value in prev):
+            auxiliary_degree = n - (i - 1)
+            derivative = []
+            for j, value in enumerate(prev_prev):
+                power = auxiliary_degree - 2 * j
+                if power > 0:
+                    derivative.append(sp.simplify(power * value))
+            prev = derivative + [sp.S.Zero] * (max_len - len(derivative))
+            table[i - 1] = prev
+
         new_row = []
 
         pivot = prev[0]
@@ -52,7 +65,7 @@ def build_routh_table(poly_coeffs: list) -> list[list]:
             pivot = epsilon
 
         for j in range(1, len(prev)):
-            val = (prev[0] * prev_prev[j] - prev_prev[0] * prev[j]) / pivot
+            val = (pivot * prev_prev[j] - prev_prev[0] * prev[j]) / pivot
             val = sp.simplify(val)
             new_row.append(val)
 
@@ -164,8 +177,11 @@ def analyze_stability(system: System) -> AnalysisResult:
     # Pas 4: Interpretare
     if not is_parametric:
         sign_changes = count_sign_changes(table)
-        if sign_changes == 0:
+        if sign_changes == 0 and system.is_stable:
             interp = "Nu există schimbări de semn pe prima coloană. **Sistemul este stabil.**"
+        elif sign_changes == 0:
+            interp = ("Nu există poli în semiplanul drept, dar există poli pe axa imaginară. "
+                      "**Sistemul este marginal, nu asimptotic stabil.**")
         else:
             interp = (f"Există **{sign_changes} schimbare/schimbări de semn** pe prima coloană. "
                       f"Sistemul are **{sign_changes} pol(i) în semiplanul drept** — **instabil**.")
@@ -175,7 +191,8 @@ def analyze_stability(system: System) -> AnalysisResult:
             interpretation=interp,
         ))
         result.conclusion = (
-            "Sistemul este **stabil**." if sign_changes == 0
+            "Sistemul este **stabil**." if sign_changes == 0 and system.is_stable
+            else "Sistemul este **marginal stabil (nu BIBO stabil)**." if sign_changes == 0
             else f"Sistemul este **instabil** cu {sign_changes} pol(i) instabil(i)."
         )
     else:

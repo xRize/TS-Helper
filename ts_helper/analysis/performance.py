@@ -26,7 +26,13 @@ def analyze_performance(system: System) -> AnalysisResult:
         interpretation=fr"Sistem de ordin {order}.",
     ))
 
-    if order == 1:
+    if order == 0:
+        result.conclusion = (
+            f"Sistem static de câștig {sp.latex(H_expr)}: nu are tranziție "
+            "și este stabil în sens BIBO."
+        )
+        return result
+    if order == 1 and system.is_strictly_proper:
         return _analyze_first_order(system, result)
     elif order == 2:
         return _analyze_second_order(system, result)
@@ -167,6 +173,9 @@ def _analyze_general(system: System, result: AnalysisResult) -> AnalysisResult:
 
     # Identificăm polii dominanți (cei mai apropiați de axa imaginară)
     stable_poles = [p for p in poles if sp.re(p) < 0]
+    if not poles:
+        result.conclusion = "Sistem static: nu există poli dominanți sau tranziție temporală."
+        return result
     if not stable_poles:
         result.steps.append(Step(
             description="Analiza polilor dominanți",

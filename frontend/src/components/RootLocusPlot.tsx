@@ -14,12 +14,13 @@ export function RootLocusPlot({ data }: RootLocusPlotProps) {
   const c = getPlotColors(dark);
   const traces: any[] = [];
 
-  const numBranches = data.branches_real[0]?.length || 0;
+  const numBranches = data.branches_real.length;
   const branchColors = [c.line1, c.line3, c.line4, '#9333ea', '#ea580c', '#0891b2'];
 
   for (let b = 0; b < numBranches; b++) {
-    const xVals = data.branches_real.map((row) => row[b]);
-    const yVals = data.branches_imag.map((row) => row[b]);
+    const xVals = data.branches_real[b];
+    const yVals = data.branches_imag[b];
+    if (!yVals || xVals.length !== yVals.length) continue;
     traces.push({
       x: xVals, y: yVals, type: 'scatter', mode: 'lines',
       name: `Ramura ${b + 1}`,

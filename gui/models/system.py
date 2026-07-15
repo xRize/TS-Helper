@@ -33,12 +33,18 @@ class System:
 
         Coeficienții sunt în ordine descrescătoare: [a_n, a_{n-1}, ..., a_0].
         """
+        if not num_coeffs or not den_coeffs:
+            raise EroareSistem(name, "Numărătorul și numitorul trebuie să fie nenuli și nevidi.")
+        if any(not isinstance(c, (int, float, sp.Number)) for c in (*num_coeffs, *den_coeffs)):
+            raise EroareSistem(name, "Coeficienții funcției de transfer trebuie să fie numerici.")
         sys = cls(name=name)
         # Convertim la Rational pentru precizie simbolică
         num_r = [Rational(c).limit_denominator(10**12) if isinstance(c, float) else c for c in num_coeffs]
         den_r = [Rational(c).limit_denominator(10**12) if isinstance(c, float) else c for c in den_coeffs]
         sys._tf_num = Poly(sum(c * s**i for i, c in enumerate(reversed(num_r))), s)
         sys._tf_den = Poly(sum(c * s**i for i, c in enumerate(reversed(den_r))), s)
+        if sys._tf_den.is_zero:
+            raise EroareSistem(name, "Numitorul funcției de transfer nu poate fi polinomul nul.")
         return sys
 
     @classmethod

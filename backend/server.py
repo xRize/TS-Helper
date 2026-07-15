@@ -34,13 +34,16 @@ async def analyze(request: AnalyzeRequest):
         parsed = parse_text(request.code)
         
         # 2. Construire sisteme
-        systems = _build_systems(parsed.statements)
+        processing_warnings: list[str] = []
+        systems = _build_systems(parsed.statements, processing_warnings)
+        warnings = parsed.warnings + processing_warnings
         
         if not systems:
             return AnalysisResponse(
                 systems=[],
-                success=True,
-                warnings=parsed.warnings + ["Nu s-au găsit definiții de sisteme."]
+                success=False,
+                warnings=warnings + ["Nu s-au găsit definiții de sisteme valide."],
+                error="Intrarea nu conține o definiție de sistem procesabilă.",
             )
 
         # 3. Analize
@@ -79,7 +82,7 @@ async def analyze(request: AnalyzeRequest):
         return AnalysisResponse(
             systems=results,
             success=True,
-            warnings=parsed.warnings
+            warnings=warnings
         )
 
     except Exception as e:

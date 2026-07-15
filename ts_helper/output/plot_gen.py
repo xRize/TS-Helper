@@ -54,16 +54,19 @@ def get_nyquist_data(system):
 
 def get_rlocus_data(system):
     """Returnează datele pentru locul rădăcinilor."""
-    from scipy import signal
+    from scipy.optimize import linear_sum_assignment
     num, den = _get_numeric_tf(system)
     gains = np.logspace(-2, 4, 500)
-    branches = [] # list of branches, each is a list of complex points
+    if len(num) > len(den):
+        raise ValueError("Locul rădăcinilor necesită o funcție de transfer proprie")
+    branches = []  # one list per branch, each containing one point per gain
+    previous = None
     
     # Pre-calculating roots for each gain
     for k in gains:
         # Asigurăm că lungimea este egală cu gradul numitorului pentru a avea același număr de rădăcini
         target_len = len(den)
-        num_padded = np.array(num + [0] * (target_len - len(num)))
+        num_padded = np.pad(np.asarray(num, dtype=float), (target_len - len(num), 0))
         cl_den = np.polyadd(den, k * num_padded)
         roots = np.roots(cl_den)
         
@@ -71,23 +74,31 @@ def get_rlocus_data(system):
         # pad-uim cu inf sau NaN pentru a menține dimensiunea constantă
         if len(roots) < target_len - 1:
             roots = np.pad(roots, (0, (target_len - 1) - len(roots)), constant_values=np.nan)
-            
-        branches.append(roots.tolist())
+
+        if previous is not None and len(roots) == len(previous):
+            rows, cols = linear_sum_assignment(np.abs(previous[:, None] - roots[None, :]))
+            ordered = np.empty_like(roots)
+            ordered[rows] = roots[cols]
+            roots = ordered
+        if previous is None:
+            roots = np.array(sorted(roots, key=lambda root: (root.real, root.imag)))
+        previous = roots
+        if not branches:
+            branches = [[] for _ in roots]
+        for branch, root in zip(branches, roots):
+            branch.append(root)
     
     # Transpose to get branches (each branch is the trajectory of one pole)
-    branches_arr = np.array(branches)
-    branches = branches_arr.T.tolist()
-    
-    poles = np.roots(den).tolist()
-    zeros = (np.roots(num) if len(num) > 1 else []).tolist()
+    poles = np.roots(den)
+    zeros = np.roots(num) if len(num) > 1 else np.array([])
     
     return {
-        "branches_real": [[p.real for p in b] for b in branches],
-        "branches_imag": [[p.imag for p in b] for b in branches],
-        "poles_real": [p.real for p in poles],
-        "poles_imag": [p.imag for p in poles],
-        "zeros_real": [z.real for z in zeros],
-        "zeros_imag": [z.imag for z in zeros],
+        "branches_real": [[float(p.real) for p in b] for b in branches],
+        "branches_imag": [[float(p.imag) for p in b] for b in branches],
+        "poles_real": [float(p.real) for p in poles],
+        "poles_imag": [float(p.imag) for p in poles],
+        "zeros_real": [float(z.real) for z in zeros],
+        "zeros_imag": [float(z.imag) for z in zeros],
     }
 
 def get_pzmap_data(system):
@@ -242,7 +253,10 @@ def plot_root_locus(system, output_dir: Path) -> str:
     gains = np.logspace(-2, 4, 2000)
     all_roots = []
     for k in gains:
-        cl_den = np.polyadd(den, k * np.array(num + [0] * (len(den) - len(num))))
+        if len(num) > len(den):
+            raise ValueError("Locul rădăcinilor necesită o funcție de transfer proprie")
+        num_padded = np.pad(np.asarray(num, dtype=float), (len(den) - len(num), 0))
+        cl_den = np.polyadd(den, k * num_padded)
         roots = np.roots(cl_den)
         all_roots.append(roots)
 

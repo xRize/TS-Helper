@@ -285,7 +285,7 @@ def _parse_assignment(var_name: str, rhs: str, line_num: int):
         pass  # Already handled above
 
     # Matrice: [... ; ...]
-    m = re.match(r'^\[(.+)\]$', rhs, re.DOTALL)
+    m = re.match(r'^\[(.*)\]$', rhs, re.DOTALL)
     if m:
         content = m.group(1)
         if ';' in content:
@@ -327,7 +327,7 @@ def _parse_arg(arg: str):
         return _parse_conv(arg)
 
     # Vector/matrice literal
-    m = re.match(r'^\[(.+)\]$', arg, re.DOTALL)
+    m = re.match(r'^\[(.*)\]$', arg, re.DOTALL)
     if m:
         content = m.group(1)
         if ';' in content:
