@@ -26,13 +26,15 @@ function report = TS_Helper_SuperCommand(varargin)
 %   'FractionTolerance' toleranța pentru aproximarea rațională (implicit: 1e-10)
 %   'MaxFractionDenominator' numitorul maxim afișat pentru fracții (implicit: 1000)
 %
-% Cele nouă secțiuni ale raportului sunt:
+% Cele douăsprezece secțiuni ale raportului sunt:
 %   1. Poli și zerouri        2. Stabilitate Routh-Hurwitz
 %   3. Răspuns treaptă/impuls/rampă  4. Eroare staționară
 %   5. Performanțe în domeniul timpului
 %   6. Răspuns în frecvență    7. Locul rădăcinilor
 %   8. Proprietăți în spațiul de stare
 %   9. Conversie FT-spațiu de stare
+%   10. Regimuri de funcționare  11. Moduri în funcție de K
+%   12. Sensibilitate și sensibilitate complementară
 %
 % Utilitar pentru dependențe
 %   status = supercommand_install()
@@ -120,9 +122,24 @@ function report = TS_Helper_SuperCommand(varargin)
         'Conversie FT-spațiu de stare');
     report.errors = localAppendError(report.errors, err);
 
+    [report.analyses.operatingRegimes, err] = localAttempt( ...
+        @() localAnalyzeOperatingRegimes(sys, modelName, options), ...
+        'Regimuri de funcționare');
+    report.errors = localAppendError(report.errors, err);
+
+    [report.analyses.modesByGain, err] = localAttempt( ...
+        @() localAnalyzeModesByGain(sys, modelName, options), ...
+        'Moduri în funcție de K');
+    report.errors = localAppendError(report.errors, err);
+
+    [report.analyses.sensitivity, err] = localAttempt( ...
+        @() localAnalyzeSensitivity(sys, modelName, options), ...
+        'Sensibilitate');
+    report.errors = localAppendError(report.errors, err);
+
     if isempty(report.errors)
         report.status = 'complete';
-        fprintf('\nToate cele nouă analize au fost finalizate cu succes.\n');
+        fprintf('\nToate cele douăsprezece analize au fost finalizate cu succes.\n');
     else
         report.status = 'partial';
         fprintf('\nFinalizat cu %d secțiune(i) indisponibilă(e).\n', numel(report.errors));
@@ -981,32 +998,56 @@ end
 
 function result = localAnalyzeSteadyStateError(sys, name, options)
     G = tf(sys);
+    [num, den] = tfdata(G, 'v');
     sOperator = tf([1 0], 1);
     kp = dcgain(G);
     kv = dcgain(sOperator * G);
     ka = dcgain(sOperator * sOperator * G);
-    eStep = localErrorFromConstant(kp, 'step');
-    eRamp = localErrorFromVelocity(kv);
-    eParabola = localErrorFromVelocity(ka);
+    closedLoopDen = localTrimLeadingZeros(localPolySubtract(den, -num));
+    closedLoopPoles = roots(closedLoopDen);
+    tol = 1e-7;
+    closedLoopStable = all(real(closedLoopPoles) < -tol);
+    if closedLoopStable
+        eStep = localErrorFromConstant(kp, 'step');
+        eRamp = localErrorFromVelocity(kv);
+        eParabola = localErrorFromVelocity(ka);
+    else
+        eStep = NaN;
+        eRamp = Inf;
+        eParabola = Inf;
+    end
     poles = pole(G);
     systemType = sum(abs(poles) < 1e-7);
     result = struct('systemType', systemType, 'kp', kp, 'kv', kv, 'ka', ka, ...
-        'stepError', eStep, 'rampError', eRamp, 'parabolicError', eParabola);
+        'stepError', eStep, 'rampError', eRamp, 'parabolicError', eParabola, ...
+        'closedLoopDenominator', closedLoopDen, 'closedLoopPoles', closedLoopPoles, ...
+        'closedLoopStable', closedLoopStable);
 
     localHeader('4. EROARE STAȚIONARĂ', name);
     fprintf('Tipul sistemului: %d (pol(i) integrator(i) la s = 0).\n', systemType);
+    fprintf('Pentru reacție unitară negativă: D_cl(s) = D(s) + N(s) = %s.\n', ...
+        localPolyString(closedLoopDen));
+    fprintf('Polii buclei închise: %s.\n', localComplexList(closedLoopPoles));
     if options.steps
         fprintf('Folosind teorema valorii finale, Kp = lim(s->0) H(s),\n');
         fprintf('Kv = lim(s->0) sH(s), Ka = lim(s->0) s^2H(s).\n');
-        fprintf('Pentru reacție unitară: e_treaptă = 1/(1+Kp), e_rampă = 1/Kv, e_parabolică = 1/Ka.\n');
+        fprintf('Pentru reacție unitară: e_treaptă = 1/(1+Kp), e_rampă = 1/Kv, e_parabolică = 1/Ka;\n');
+        fprintf('formulele sunt aplicabile numai dacă bucla închisă este stabilă.\n');
         fprintf('Prin înlocuire rezultă: Kp = %s, Kv = %s, Ka = %s.\n', ...
             localNumberString(kp), localNumberString(kv), localNumberString(ka));
     end
     fprintf('Kp = %s, Kv = %s, Ka = %s\n', localNumberString(kp), ...
         localNumberString(kv), localNumberString(ka));
-    fprintf('Eroare la treaptă unitară: %s\n', localNumberString(eStep));
-    fprintf('Eroare la rampă unitară: %s\n', localNumberString(eRamp));
-    fprintf('Eroare la parabolă unitară: %s\n', localNumberString(eParabola));
+    if closedLoopStable
+        fprintf('Eroare la treaptă unitară: %s\n', localNumberString(eStep));
+        fprintf('Eroare la rampă unitară: %s\n', localNumberString(eRamp));
+        fprintf('Eroare la parabolă unitară: %s\n', localNumberString(eParabola));
+    else
+        fprintf('Bucla închisă este instabilă; eroarea nu converge la o valoare staționară finită.\n');
+        fprintf('Eroare la treaptă unitară: nedefinită (nu se poate aplica teorema valorii finale).\n');
+        fprintf('Eroare la rampă unitară: Inf (divergență).\n');
+        fprintf('Eroare la parabolă unitară: Inf (divergență).\n');
+    end
 end
 
 
@@ -1108,7 +1149,9 @@ function result = localAnalyzeFrequency(sys, name, options)
     result = struct();
     localHeader('6. RĂSPUNS ÎN FRECVENȚĂ', name);
     result.dcGain = dcgain(G);
-    fprintf('Câștigul la curent continuu |H(0)| = %s\n', localNumberString(result.dcGain));
+    result.dcMagnitude = abs(result.dcGain);
+    fprintf('Câștigul la curent continuu H(0) = %s; |H(0)| = %s\n', ...
+        localNumberString(result.dcGain), localNumberString(result.dcMagnitude));
     if options.steps
         fprintf('Înlocuirea în frecvență: H(jw) = N(jw)/D(jw); modulul = abs(H(jw)); faza = angle(H(jw)).\n');
         sampleW = [0.1 1 10];
@@ -1180,16 +1223,44 @@ function result = localAnalyzeRootLocus(sys, name, options)
             conv(den, polyder(numPad)));
         breakPoints = roots(localTrimLeadingZeros(breakPoly));
         breakPoints = breakPoints(abs(imag(breakPoints)) < 1e-7);
+        validBreakPoints = [];
+        validBreakGains = [];
+        for i = 1:numel(breakPoints)
+            numeratorAtPoint = polyval(numPad, breakPoints(i));
+            if abs(numeratorAtPoint) < 1e-10
+                continue;
+            end
+            gain = -polyval(den, breakPoints(i)) / numeratorAtPoint;
+            if abs(imag(gain)) < 1e-7 && real(gain) >= -1e-7
+                validBreakPoints(end + 1) = real(breakPoints(i)); %#ok<AGROW>
+                validBreakGains(end + 1) = real(gain); %#ok<AGROW>
+            end
+        end
         result.breakawayPoints = breakPoints;
+        result.validBreakawayPoints = validBreakPoints;
+        result.validBreakawayGains = validBreakGains;
         if options.steps
-            fprintf('Ecuația punctelor de desprindere: d(-D/N)/ds = (D''N - DN'')/N^2 = 0.\n');
+            fprintf('Ecuația punctelor de desprindere: d(-D/N)/ds = -(D''N - DN'')/N^2 = 0.\n');
             fprintf('După alinierea coeficienților Np = %s, candidații rezolvă D''Np - DNp'' = %s = 0.\n', ...
                 localPolyString(numPad), localPolyString(breakPoly));
         end
-        fprintf('Candidați pentru desprindere/intrare pe axa reală: %s\n', localComplexList(breakPoints));
+        fprintf('Candidați algebrici pentru desprindere/intrare pe axa reală: %s\n', localComplexList(breakPoints));
+        fprintf('Candidați validați pentru K >= 0: %s\n', localComplexList(validBreakPoints));
     else
         result.breakawayPoints = [];
         fprintf('Locul rădăcinilor a fost omis: funcția de transfer este improprie.\n');
+    end
+
+    exactCrossings = localImaginaryAxisCrossings(num, den);
+    result.imaginaryAxisCrossings = exactCrossings;
+    if isempty(exactCrossings)
+        fprintf('Traversări exacte ale axei imaginare pentru K >= 0: niciuna.\n');
+    else
+        for i = 1:size(exactCrossings, 1)
+            fprintf('Traversare exactă a axei imaginare: K = %s, pol = %s.\n', ...
+                localNumberString(exactCrossings(i, 1)), ...
+                localNumberString(exactCrossings(i, 2)));
+        end
     end
 
     try
@@ -1200,7 +1271,7 @@ function result = localAnalyzeRootLocus(sys, name, options)
         [branchIndex, gainIndex] = ind2sub(size(locus), linearIndex);
         result.imaginaryAxisCandidate = struct('gain', gains(gainIndex), ...
             'pole', locus(branchIndex, gainIndex), 'realDistance', minReal);
-        fprintf('Cea mai apropiată traversare eșantionată a axei imaginare: K = %s, pol = %s.\n', ...
+        fprintf('Cea mai apropiată traversare eșantionată a axei imaginare (orientativ): K = %s, pol = %s.\n', ...
             localNumberString(gains(gainIndex)), localNumberString(locus(branchIndex, gainIndex)));
     catch ME
         result.rlocusError = ME.message;
@@ -1299,6 +1370,129 @@ function result = localAnalyzeTfToStateSpace(sys, name, options)
 end
 
 
+function result = localAnalyzeOperatingRegimes(sys, name, options)
+    G = tf(sys);
+    poles = pole(G);
+    tol = 1e-7;
+    regime = localClassifyPoleRegime(poles, tol);
+    result = struct('poles', poles, 'regime', regime, ...
+        'isStable', all(real(poles) < -tol), ...
+        'isMarginal', all(real(poles) <= tol) && any(abs(real(poles)) <= tol));
+
+    localHeader('10. REGIMURI DE FUNCȚIONARE', name);
+    fprintf('Regimul determinat din poli: %s.\n', regime);
+    if isempty(poles)
+        fprintf('Sistem static: nu există moduri dinamice.\n');
+    else
+        fprintf('Poli: %s.\n', localComplexList(poles));
+        dominantPole = poles(find(real(poles) == max(real(poles)), 1, 'first'));
+        fprintf('Mod dominant (cel mai apropiat de axa imaginară): %s.\n', ...
+            localNumberString(dominantPole));
+    end
+    if options.steps
+        fprintf(['Reguli: Re(p)<0 pentru toți polii -> stabil; poli pe axa imaginară ', ...
+            'fără poli în dreapta -> marginal; cel puțin un Re(p)>0 -> instabil.\n']);
+    end
+end
+
+
+function result = localAnalyzeModesByGain(sys, name, options)
+    G = tf(sys);
+    [num, den] = tfdata(G, 'v');
+    targetLength = max(numel(num), numel(den));
+    numPad = [zeros(1, targetLength - numel(num)), num];
+    denPad = [zeros(1, targetLength - numel(den)), den];
+    crossings = localImaginaryAxisCrossings(num, den);
+    crossingGains = real(crossings(:, 1)).';
+    kValues = unique([0, 0.1, 0.5, 0.6, 1, 2, 5, 10, crossingGains]);
+    kValues = kValues(isfinite(kValues) & kValues >= 0);
+    kValues = sort(kValues);
+    polesByGain = cell(size(kValues));
+    regimes = cell(size(kValues));
+    characteristicPolynomials = cell(size(kValues));
+    tol = 1e-7;
+
+    localHeader('11. MODURI ÎN FUNCȚIE DE K', name);
+    fprintf('Se analizează polii lui D(s) + K*N(s) pentru K >= 0.\n');
+    for i = 1:numel(kValues)
+        characteristic = localTrimLeadingZeros(denPad + kValues(i) * numPad);
+        closedPoles = roots(characteristic);
+        polesByGain{i} = closedPoles;
+        regimes{i} = localClassifyPoleRegime(closedPoles, tol);
+        characteristicPolynomials{i} = characteristic;
+        fprintf('K = %s: poli = %s; regim = %s.\n', localNumberString(kValues(i)), ...
+            localComplexList(closedPoles), regimes{i});
+    end
+    result = struct('kValues', kValues, 'polesByGain', {polesByGain}, ...
+        'regimes', {regimes}, 'characteristicPolynomials', {characteristicPolynomials}, ...
+        'imaginaryAxisCrossings', crossings);
+    if options.steps
+        fprintf('Valorile speciale de K includ traversările exacte ale axei imaginare, dacă există.\n');
+        fprintf('Un mod este oscilatoriu când Im(p) ~= 0; stabilitatea este decisă de Re(p).\n');
+    end
+end
+
+
+function result = localAnalyzeSensitivity(sys, name, options)
+    G = tf(sys);
+    one = tf(1, 1);
+    sensitivity = feedback(one, G);
+    complementary = feedback(G, one);
+    w = logspace(-3, 3, 1000);
+    sResponse = squeeze(freqresp(sensitivity, w));
+    tResponse = squeeze(freqresp(complementary, w));
+    identityResponse = squeeze(freqresp(sensitivity + complementary - one, w));
+    result = struct('sensitivity', sensitivity, ...
+        'complementarySensitivity', complementary, ...
+        'frequency', w, 'sensitivityMagnitude', abs(sResponse), ...
+        'complementaryMagnitude', abs(tResponse), ...
+        'maximumSensitivity', max(abs(sResponse)), ...
+        'maximumComplementarySensitivity', max(abs(tResponse)), ...
+        'identityError', max(abs(identityResponse)));
+
+    localHeader('12. SENSIBILITATE', name);
+    fprintf('Sensibilitatea S(s) = 1/(1+H(s)) = %s.\n', localSystemDescription(sensitivity));
+    fprintf('Sensibilitatea complementară T(s) = H(s)/(1+H(s)) = %s.\n', ...
+        localSystemDescription(complementary));
+    fprintf('|S(0)| = %s; |T(0)| = %s.\n', localNumberString(abs(dcgain(sensitivity))), ...
+        localNumberString(abs(dcgain(complementary))));
+    fprintf('Maximul eșantionat: M_s = %s, M_t = %s; eroarea S+T=1 = %s.\n', ...
+        localNumberString(result.maximumSensitivity), ...
+        localNumberString(result.maximumComplementarySensitivity), ...
+        localNumberString(result.identityError));
+    if options.steps
+        fprintf('S atenuează perturbațiile și variațiile parametrilor; T descrie transmiterea referinței și a zgomotului de măsurare.\n');
+        fprintf('Identitatea verificată numeric: S(s) + T(s) = 1.\n');
+    end
+    if options.plot
+        try
+            figure('Name', [name ' - Sensibilitate']);
+            bodemag(sensitivity, complementary); grid on;
+            title(['Sensibilitatea S și T: ' name]);
+            legend('S(s)', 'T(s)', 'Location', 'best');
+        catch ME
+            warning('TS_Helper_SuperCommand:SensitivityPlot', ...
+                'Graficul sensibilității nu este disponibil: %s', ME.message);
+        end
+    end
+end
+
+
+function regime = localClassifyPoleRegime(poles, tol)
+    if isempty(poles)
+        regime = 'static';
+    elseif any(real(poles) > tol)
+        regime = 'instabil';
+    elseif any(abs(real(poles)) <= tol)
+        regime = 'marginal (poli pe axa imaginară)';
+    elseif any(abs(imag(poles)) > tol)
+        regime = 'stabil oscilatoriu amortizat';
+    else
+        regime = 'stabil aperiodic';
+    end
+end
+
+
 function Qc = localControllabilityMatrix(A, B)
     n = size(A, 1);
     Qc = B;
@@ -1326,6 +1520,71 @@ end
 function out = localPolySubtract(a, b)
     target = max(numel(a), numel(b));
     out = [zeros(1, target - numel(a)), a] - [zeros(1, target - numel(b)), b];
+end
+
+
+function crossings = localImaginaryAxisCrossings(num, den)
+    % Rezolvă D(jw) + K*N(jw) = 0 pentru K >= 0, fără eșantionare rlocus.
+    crossings = zeros(0, 2);
+    num = localTrimLeadingZeros(num);
+    den = localTrimLeadingZeros(den);
+
+    if numel(num) >= 1 && abs(num(end)) > 1e-12
+        gainZero = -den(end) / num(end);
+        if isfinite(gainZero) && abs(imag(gainZero)) < 1e-8 && real(gainZero) >= -1e-8
+            crossings(end + 1, :) = [real(gainZero), 0]; %#ok<AGROW>
+        end
+    end
+
+    numEven = localParityPolynomial(num, false);
+    numOdd = localParityPolynomial(num, true);
+    denEven = localParityPolynomial(den, false);
+    denOdd = localParityPolynomial(den, true);
+    elimination = localPolySubtract(conv(denEven, numOdd), conv(denOdd, numEven));
+    elimination = localTrimLeadingZeros(elimination);
+    if numel(elimination) <= 1 && abs(elimination(1)) < 1e-12
+        return;
+    end
+
+    xCandidates = roots(elimination);
+    for i = 1:numel(xCandidates)
+        xValue = xCandidates(i);
+        if abs(imag(xValue)) > 1e-7 || real(xValue) <= 1e-8
+            continue;
+        end
+        omega = sqrt(real(xValue));
+        pole = 1i * omega;
+        numeratorValue = polyval(num, pole);
+        if abs(numeratorValue) < 1e-10
+            continue;
+        end
+        gain = -polyval(den, pole) / numeratorValue;
+        residual = polyval(den, pole) + gain * numeratorValue;
+        if abs(imag(gain)) < 1e-7 && real(gain) >= -1e-7 && ...
+                abs(residual) < 1e-6 * (1 + abs(polyval(den, pole)))
+            if isempty(crossings) || all(abs(crossings(:, 1) - real(gain)) > 1e-6)
+                crossings(end + 1, :) = [real(gain), pole]; %#ok<AGROW>
+            end
+        end
+    end
+end
+
+
+function values = localParityPolynomial(coeffs, odd)
+    degree = numel(coeffs) - 1;
+    firstPower = double(odd);
+    maxQ = floor((degree - firstPower) / 2);
+    if maxQ < 0
+        values = 0;
+        return;
+    end
+    values = zeros(1, maxQ + 1);
+    for power = firstPower:2:degree
+        q = (power - firstPower) / 2;
+        coefficientIndex = degree - power + 1;
+        values(maxQ - q + 1) = coeffs(coefficientIndex) * (-1)^q;
+    end
+    values = localTrimLeadingZeros(values);
 end
 
 

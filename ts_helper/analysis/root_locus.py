@@ -91,6 +91,16 @@ def analyze_root_locus(system: System) -> AnalysisResult:
     den_d = sp.diff(den_expr, s)
     breakaway_eq = sp.expand(num_d * den_expr - num_expr * den_d)
     breakaway_points = sp.solve(breakaway_eq, s)
+    valid_breakaway = []
+    for point in breakaway_points:
+        point_numeric = complex(sp.N(point))
+        if abs(point_numeric.imag) > 1e-8 or sp.simplify(num_expr.subs(s, point)) == 0:
+            continue
+        gain = sp.simplify(-den_expr.subs(s, point) / num_expr.subs(s, point))
+        if abs(float(sp.im(sp.N(gain)))) <= 1e-8 and float(sp.re(sp.N(gain))) >= -1e-8:
+            valid_breakaway.append((sp.re(sp.N(point, 12)), sp.re(sp.N(gain, 12))))
+    result.breakawayPoints = breakaway_points
+    result.validBreakawayPoints = valid_breakaway
 
     if breakaway_points:
         bp_real = [p for p in breakaway_points if sp.im(p) == 0]
@@ -98,21 +108,35 @@ def analyze_root_locus(system: System) -> AnalysisResult:
             description="Punctele de desprindere (breakaway/break-in)",
             formulas=[
                 r"\frac{d}{ds}\left(\frac{-P(s)}{Z(s)}\right) = 0",
-                fr"\text{{Soluții: }} " + ", ".join(sp.latex(p) for p in breakaway_points),
+                fr"\text{{Soluții algebrice: }} " + ", ".join(sp.latex(p) for p in breakaway_points),
+                fr"\text{{Candidați validați pentru }} K \geq 0: " + (
+                    ", ".join(
+                        fr"s={sp.N(point, 8)},\ K={sp.latex(sp.simplify(gain))}"
+                        for point, gain in valid_breakaway
+                    ) or r"niciunul"
+                ),
             ],
             interpretation=(
                 fr"Puncte reale candidate: {', '.join(sp.latex(p) for p in bp_real) if bp_real else 'niciun punct real'}. "
-                fr"Se verifică dacă aparțin segmentelor LR de pe axa reală."
+                fr"Sunt păstrate doar punctele cu K=-D(s)/N(s) \geq 0."
             ),
         ))
 
     # Pas 6: Intersecția cu axa jω
+    crossings = _imaginary_axis_crossings(num_expr, den_expr)
+    result.imaginaryAxisCrossings = crossings
     result.steps.append(Step(
         description="Intersecția cu axa $$j\\omega$$",
-        formulas=[],
+        formulas=(
+            [
+                fr"K = {sp.latex(sp.simplify(gain))},\quad s = {sp.latex(sp.simplify(pole))}"
+                for gain, pole in crossings
+            ] or [r"Nu există traversări pentru K \\geq 0."]
+        ),
         interpretation=(
             "Se determină prin criteriul Routh-Hurwitz aplicat polinomului caracteristic "
-            "al buclei închise, identificând valoarea lui $$k$$ pentru care un rând devine zero."
+            "al buclei închise; valorile afișate satisfac exact "
+            "$$D(j\\omega)+K N(j\\omega)=0$$ pentru $$K\\geq0$$."
         ),
     ))
 
@@ -122,3 +146,48 @@ def analyze_root_locus(system: System) -> AnalysisResult:
     )
     result.plots.append("rlocus")
     return result
+
+
+def _imaginary_axis_crossings(num_expr, den_expr):
+    """Returnează perechi (K, s) pentru traversările exacte ale axei jω."""
+    x = sp.Symbol("x", real=True)
+    crossings = []
+    num_poly = sp.Poly(num_expr, s)
+    den_poly = sp.Poly(den_expr, s)
+
+    def parity_poly(poly, odd):
+        degree = poly.degree()
+        expression = sp.S.Zero
+        for power in range(degree + 1):
+            if power % 2 == (1 if odd else 0):
+                coefficient = poly.nth(power)
+                expression += coefficient * (-1) ** (power // 2) * x ** ((power - (1 if odd else 0)) // 2)
+        return sp.Poly(expression, x)
+
+    num_even = parity_poly(num_poly, False).as_expr()
+    num_odd = parity_poly(num_poly, True).as_expr()
+    den_even = parity_poly(den_poly, False).as_expr()
+    den_odd = parity_poly(den_poly, True).as_expr()
+
+    num_at_zero = num_expr.subs(s, 0)
+    if num_at_zero != 0:
+        gain_zero = sp.simplify(-den_expr.subs(s, 0) / num_at_zero)
+        if gain_zero.is_real and float(sp.N(gain_zero)) >= -1e-8:
+            crossings.append((gain_zero, sp.S.Zero))
+
+    elimination = sp.Poly(sp.expand(den_even * num_odd - den_odd * num_even), x)
+    if not elimination.is_zero and elimination.degree() > 0:
+        for x_value in sp.nroots(elimination.as_expr()):
+            x_numeric = complex(x_value)
+            if abs(x_numeric.imag) > 1e-8 or x_numeric.real <= 1e-8:
+                continue
+            omega = sp.sqrt(sp.re(x_value))
+            num_value = sp.N((num_even + sp.I * omega * num_odd).subs(x, x_value))
+            den_value = sp.N((den_even + sp.I * omega * den_odd).subs(x, x_value))
+            if abs(complex(num_value)) > 1e-10:
+                gain = sp.N(-den_value / num_value)
+                if abs(complex(gain).imag) <= 1e-7 and float(complex(gain).real) >= -1e-8:
+                    pole = sp.I * omega
+                    if not any(abs(complex(sp.N(gain - old_gain))) < 1e-7 for old_gain, _ in crossings):
+                        crossings.append((sp.nsimplify(gain), pole))
+    return crossings

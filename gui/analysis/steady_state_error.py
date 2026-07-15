@@ -36,6 +36,27 @@ def analyze_steady_state_error(system: System) -> AnalysisResult:
     kv = sp.limit(s * H_expr, s, 0)
     ka = sp.limit(s**2 * H_expr, s, 0)
 
+    # Pentru reacție unitară negativă, caracteristica buclei închise este
+    # D_cl(s) = D(s) + N(s). Teorema valorii finale este validă doar dacă
+    # această buclă este stabilă.
+    closed_loop_den = sp.Poly(
+        sp.expand(system.tf_den.as_expr() + system.tf_num.as_expr()), s
+    )
+    closed_loop_poles = sp.nroots(closed_loop_den.as_expr())
+    closed_loop_stable = all(float(sp.re(pole)) < -1e-10 for pole in closed_loop_poles)
+    result.steps.append(Step(
+        description="Verificarea stabilității buclei închise",
+        formulas=[
+            fr"D_{{cl}}(s) = D(s) + N(s) = {sp.latex(closed_loop_den.as_expr())}",
+            r"Polii buclei închise: " + ", ".join(sp.latex(pole) for pole in closed_loop_poles),
+        ],
+        interpretation=(
+            "Bucla închisă este stabilă; se poate aplica Teorema Valorii Finale."
+            if closed_loop_stable
+            else "Bucla închisă este instabilă; eroarea nu converge la o valoare staționară finită."
+        ),
+    ))
+
     result.steps.append(Step(
         description="Calculul constantelor de eroare",
         formulas=[
@@ -46,7 +67,10 @@ def analyze_steady_state_error(system: System) -> AnalysisResult:
     ))
 
     # Pas 3: Eroarea la treaptă
-    if kp == sp.oo:
+    if not closed_loop_stable:
+        e_step = sp.nan
+        e_step_latex = r"\text{nedefinită}"
+    elif kp == sp.oo:
         e_step = sp.S.Zero
         e_step_latex = "0"
     else:
@@ -65,7 +89,10 @@ def analyze_steady_state_error(system: System) -> AnalysisResult:
     ))
 
     # Pas 4: Eroarea la rampă
-    if kv == sp.oo:
+    if not closed_loop_stable:
+        e_ramp = sp.oo
+        e_ramp_latex = r"\infty\;\text{(divergență)}"
+    elif kv == sp.oo:
         e_ramp = sp.S.Zero
         e_ramp_latex = "0"
     elif kv == 0:
@@ -84,7 +111,10 @@ def analyze_steady_state_error(system: System) -> AnalysisResult:
     ))
 
     # Pas 5: Eroarea la parabolă
-    if ka == sp.oo:
+    if not closed_loop_stable:
+        e_parab = sp.oo
+        e_parab_latex = r"\infty\;\text{(divergență)}"
+    elif ka == sp.oo:
         e_parab = sp.S.Zero
         e_parab_latex = "0"
     elif ka == 0:
@@ -114,11 +144,19 @@ def analyze_steady_state_error(system: System) -> AnalysisResult:
         ),
     ))
 
-    result.conclusion = (
-        fr"Sistem de **tip {sys_type}**: "
-        fr"eroare la treaptă = $${e_step_latex}$$, "
-        fr"eroare la rampă = $${e_ramp_latex}$$, "
-        fr"eroare la parabolă = $${e_parab_latex}$$."
-    )
+    if closed_loop_stable:
+        result.conclusion = (
+            fr"Sistem de **tip {sys_type}**: "
+            fr"eroare la treaptă = $${e_step_latex}$$, "
+            fr"eroare la rampă = $${e_ramp_latex}$$, "
+            fr"eroare la parabolă = $${e_parab_latex}$$."
+        )
+    else:
+        result.conclusion = (
+            fr"Bucla închisă este **instabilă**, deci Teorema Valorii Finale nu este aplicabilă: "
+            fr"eroarea nu converge la o valoare staționară finită. "
+            fr"Valorile formale ale constantelor sunt k_p = $${sp.latex(kp)}$$, "
+            fr"k_v = $${sp.latex(kv)}$$ și k_a = $${sp.latex(ka)}$$."
+        )
 
     return result

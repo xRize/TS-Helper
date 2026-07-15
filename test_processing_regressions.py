@@ -3,6 +3,8 @@ import unittest
 import sympy as sp
 
 from main import _build_systems
+from ts_helper.analysis.root_locus import analyze_root_locus
+from ts_helper.analysis.steady_state_error import analyze_steady_state_error
 from ts_helper.analysis.stability import analyze_stability
 from ts_helper.models.system import System, s
 from ts_helper.output.plot_gen import get_rlocus_data
@@ -63,6 +65,29 @@ class ProcessingRegressionTests(unittest.TestCase):
         for got, want in zip(actual, expected):
             self.assertAlmostEqual(got.real, float(sp.re(want)), places=6)
             self.assertAlmostEqual(got.imag, float(sp.im(want)), places=6)
+
+    def test_steady_state_error_rejects_unstable_closed_loop_limit(self):
+        system = System.from_tf([-1, -10], [1, 6, 11, 6])
+        result = analyze_steady_state_error(system)
+
+        self.assertIn("instabil", result.conclusion.lower())
+        self.assertIn("nu converge", result.conclusion.lower())
+
+    def test_root_locus_reports_exact_crossing_and_positive_gain_candidates(self):
+        system = System.from_tf([-1, -10], [1, 6, 11, 6])
+        result = analyze_root_locus(system)
+
+        crossings = result.imaginaryAxisCrossings
+        self.assertEqual(len(crossings), 1)
+        self.assertEqual(crossings[0][0], sp.Rational(3, 5))
+        self.assertEqual(crossings[0][1], 0)
+
+        valid_points = result.validBreakawayPoints
+        self.assertEqual(len(valid_points), 2)
+        self.assertEqual(
+            sorted(round(float(point), 6) for point, _ in valid_points),
+            [-13.972093, -2.592145],
+        )
 
 
 if __name__ == "__main__":
